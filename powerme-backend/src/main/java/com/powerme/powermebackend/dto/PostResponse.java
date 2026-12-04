@@ -11,6 +11,8 @@ public class PostResponse {
     private String username;
     private long likeCount;
     private boolean liked;
+    private String imageUrl;
+    private boolean owned;
 
     public PostResponse() {
     }
@@ -29,6 +31,47 @@ public class PostResponse {
         this.username = username;
         this.likeCount = likeCount;
         this.liked = liked;
+        this.imageUrl = null;
+        this.owned = false;
+    }
+
+    public PostResponse(
+            Long id,
+            String content,
+            LocalDateTime createdAt,
+            String username,
+            long likeCount,
+            boolean liked,
+            String imageUrl) {
+
+        this.id = id;
+        this.content = content;
+        this.createdAt = createdAt;
+        this.username = username;
+        this.likeCount = likeCount;
+        this.liked = liked;
+        this.imageUrl = imageUrl;
+        this.owned = false;
+    }
+
+    public PostResponse(
+            Long id,
+            String content,
+            LocalDateTime createdAt,
+            String username,
+            long likeCount,
+            boolean liked,
+            String imageUrl,
+            boolean owned) {
+
+        this.id = id;
+        this.content = content;
+        this.createdAt = createdAt;
+        this.username = username;
+        this.likeCount = likeCount;
+        this.liked = liked;
+        this.imageUrl = imageUrl;
+        this.owned = owned;
     }
 
     public Long getId() {
@@ -53,5 +96,13 @@ public class PostResponse {
 
     public boolean isLiked() {
         return liked;
+    }
+
+    public boolean isOwned() {
+        return owned;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
     }
 }

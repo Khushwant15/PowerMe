@@ -5,6 +5,7 @@ import com.powerme.powermebackend.dto.CreatePostRequest;
 import com.powerme.powermebackend.dto.PostResponse;
 import com.powerme.powermebackend.entity.Post;
 import com.powerme.powermebackend.entity.User;
+import com.powerme.powermebackend.repository.PostCommentRepository;
 import com.powerme.powermebackend.repository.PostLikeRepository;
 import com.powerme.powermebackend.repository.PostRepository;
 import com.powerme.powermebackend.repository.UserRepository;
@@ -20,15 +21,18 @@ public class PostService {
     private final PostRepository postRepository;
     private final UserRepository userRepository;
     private final PostLikeRepository postLikeRepository;
+    private final PostCommentRepository postCommentRepository;
 
     public PostService(
             PostRepository postRepository,
             UserRepository userRepository,
-            PostLikeRepository postLikeRepository) {
+            PostLikeRepository postLikeRepository,
+            PostCommentRepository postCommentRepository) {
 
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.postLikeRepository = postLikeRepository;
+        this.postCommentRepository = postCommentRepository;
     }
 
     @Transactional
@@ -57,6 +61,53 @@ public class PostService {
         );
     }
 
+    @Transactional
+    public PostResponse createPostWithImage(
+            String content,
+            byte[] imageData,
+            String imageType,
+            String email) {
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        Post post = new Post();
+        post.setContent(content == null ? "" : content.trim());
+        post.setCreatedAt(LocalDateTime.now());
+        post.setUser(user);
+        post.setImageData(imageData);
+        post.setImageType(imageType);
+
+        Post savedPost = postRepository.save(post);
+
+        return new PostResponse(
+                savedPost.getId(),
+                savedPost.getContent(),
+                savedPost.getCreatedAt(),
+                user.getUsername(),
+                0L,
+                false,
+                imageData == null ? null : "/api/posts/" + savedPost.getId() + "/image",
+                true
+        );
+    }
+
+    @Transactional
+    public void deletePost(Long postId, String email) {
+        Post post = postRepository.findById(postId)
+                .orElseThrow(() -> new RuntimeException("Post not found"));
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        if (!post.getUser().getId().equals(user.getId())) {
+            throw new IllegalStateException("You can only delete your own posts");
+        }
+
+        postLikeRepository.deleteByPostId(postId);
+        postCommentRepository.deleteByPostId(postId);
+        postRepository.delete(post);
+    }
+
     @Transactional(readOnly = true)
     public List<PostResponse> getAllPosts(String email) {
 
@@ -82,13 +133,20 @@ public class PostService {
                                     loggedInUser.getId()
                             );
 
+                    String imageUrl = post.getImageData() == null
+                            ? null
+                            : "/api/posts/" + post.getId() + "/image";
+
                     return new PostResponse(
                             post.getId(),
                             post.getContent(),
                             post.getCreatedAt(),
                             post.getUser().getUsername(),
                             likeCount,
-                            liked
+                            liked,
+                            imageUrl,
+                            loggedInUser != null
+                                    && post.getUser().getId().equals(loggedInUser.getId())
                     );
                 })
                 .toList();

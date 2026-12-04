@@ -40,7 +40,9 @@ public class SecurityConfig {
 
         configuration.setAllowedOrigins(List.of(
                 "http://localhost:5173",
-                "http://localhost:5174"
+                "http://localhost:5174",
+                "http://127.0.0.1:5173",
+                "http://127.0.0.1:5174"
         ));
 
         configuration.setAllowedMethods(List.of(
@@ -75,11 +77,14 @@ public class SecurityConfig {
                         session.sessionCreationPolicy(
                                 SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/auth/**", "/error").permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/posts",
-                                "/api/posts/"
+                                "/api/posts/",
+                                "/api/posts/*/comments",
+                                "/api/posts/*/image",
+                                "/api/users/*/profile-photo"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )

@@ -4,6 +4,10 @@ import com.powerme.powermebackend.dto.LoginRequest;
 import com.powerme.powermebackend.dto.LoginResponse;
 import com.powerme.powermebackend.dto.RegisterRequest;
 import com.powerme.powermebackend.dto.RegisterResponse;
+import com.powerme.powermebackend.dto.RegistrationOtpResponse;
+import com.powerme.powermebackend.dto.VerifyRegistrationRequest;
+import com.powerme.powermebackend.dto.ForgotPasswordRequest;
+import com.powerme.powermebackend.dto.ResetPasswordRequest;
 import com.powerme.powermebackend.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -28,12 +32,32 @@ public class UserController {
     // ================= REGISTER =================
 
     @PostMapping("/register")
-    public ResponseEntity<RegisterResponse> register(
+    public ResponseEntity<RegistrationOtpResponse> register(
             @Valid @RequestBody RegisterRequest request) {
 
-        RegisterResponse response = userService.register(request);
+        RegistrationOtpResponse response = userService.register(request);
 
+        return new ResponseEntity<>(response, HttpStatus.OK);
+    }
+
+    @PostMapping("/register/verify")
+    public ResponseEntity<RegisterResponse> verifyRegistration(
+            @Valid @RequestBody VerifyRegistrationRequest request) {
+
+        RegisterResponse response = userService.verifyRegistration(request);
         return new ResponseEntity<>(response, HttpStatus.CREATED);
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        userService.requestPasswordReset(request);
+        return ResponseEntity.ok(java.util.Map.of("message", "Password reset OTP sent to your email"));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        userService.resetPassword(request);
+        return ResponseEntity.ok(java.util.Map.of("message", "Password reset successfully"));
     }
 
     // ================= LOGIN =================

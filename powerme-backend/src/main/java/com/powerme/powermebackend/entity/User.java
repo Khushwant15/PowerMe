@@ -3,6 +3,8 @@ package com.powerme.powermebackend.entity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.LocalDate;
+
 @Entity
 @Table(name = "users")
 @Getter
@@ -24,6 +26,22 @@ public class User {
 
     @Column(nullable = false, unique = true)
     private String email;
+
+    @Column(unique = true)
+    private String phoneNumber;
+
+    @Column
+    private LocalDate dateOfBirth;
+
+    @Column(columnDefinition = "TEXT")
+    private String bio;
+
+    @Lob
+    @Column(name = "profile_photo")
+    private byte[] profilePhoto;
+
+    @Column(name = "profile_photo_type")
+    private String profilePhotoType;
 
     @Column(nullable = false)
     private String password;

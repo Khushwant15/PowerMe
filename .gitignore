@@ -1,8 +1,7 @@
-﻿# Environment files and secrets
+# Environment files and secrets
 .env
 .env.*
 !.env.example
-**/application.properties
 **/application-local.properties
 
 # Java and Maven

@@ -3,14 +3,11 @@ FROM eclipse-temurin:21-jdk
 
 WORKDIR /app
 
-COPY .mvn/ .mvn/
-COPY mvnw pom.xml ./
+COPY . .
 
-RUN chmod +x mvnw && ./mvnw dependency:go-offline
+RUN chmod +x mvnw && sed -i 's/\r$//' mvnw
 
-COPY src ./src
-
-RUN ./mvnw clean package -DskipTests
+RUN ./mvnw -B clean package -DskipTests
 
 EXPOSE 8080
 
