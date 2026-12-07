@@ -498,7 +498,7 @@ button:disabled {
 }
 
 .story-item:hover .story-ring:not(.story-ring-seen):not(.story-add-ring) { transform: scale(1.04); box-shadow: 0 0 0 1px #ffffff22, 0 4px 16px #d6297655; }
-.story-ring-seen { background: conic-gradient(#737b85, #4b525c, #737b85); box-shadow: 0 0 0 1px #ffffff10; }
+.story-ring-seen { background: #737b85; box-shadow: 0 0 0 1px #ffffff18; }
 
 .story-ring > span {
   position: relative;

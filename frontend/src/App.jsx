@@ -134,9 +134,13 @@ function App() {
   }, []);
 
   function markStorySeen(storyId) {
+    const selectedStory = stories.find((story) => story.id === storyId);
+    const idsToMarkSeen = selectedStory
+      ? stories.filter((story) => story.username === selectedStory.username).map((story) => story.id)
+      : [storyId];
     setSeenStoryIds((current) => {
-      if (current.includes(storyId)) return current;
-      const next = [...current, storyId];
+      const next = [...new Set([...current, ...idsToMarkSeen])];
+      if (next.length === current.length) return current;
       localStorage.setItem("powermeSeenStoryIds", JSON.stringify(next));
       return next;
     });
