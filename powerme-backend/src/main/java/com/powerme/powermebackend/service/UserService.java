@@ -13,6 +13,7 @@ import com.powerme.powermebackend.entity.User;
 import com.powerme.powermebackend.exception.InvalidCredentialsException;
 import com.powerme.powermebackend.exception.ResourceAlreadyExistsException;
 import com.powerme.powermebackend.repository.PostRepository;
+import com.powerme.powermebackend.repository.UserFollowRepository;
 import com.powerme.powermebackend.repository.UserRepository;
 import com.powerme.powermebackend.security.JwtService;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,6 +34,7 @@ public class UserService {
     private final JwtService jwtService;
     private final OtpDeliveryService otpDeliveryService;
     private final PostRepository postRepository;
+    private final UserFollowRepository userFollowRepository;
 
     private final ConcurrentHashMap<String, PendingRegistration> pendingRegistrations = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ResetOtp> pendingPasswordResets = new ConcurrentHashMap<>();
@@ -42,13 +44,15 @@ public class UserService {
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
                        OtpDeliveryService otpDeliveryService,
-                       PostRepository postRepository) {
+                       PostRepository postRepository,
+                       UserFollowRepository userFollowRepository) {
 
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.otpDeliveryService = otpDeliveryService;
         this.postRepository = postRepository;
+        this.userFollowRepository = userFollowRepository;
     }
 
     // ========================= REGISTER =========================
@@ -138,8 +142,8 @@ public class UserService {
                         : "/api/users/" + user.getId() + "/profile-photo")
                 .bio(user.getBio())
                 .postCount(postRepository.countByUserId(user.getId()))
-                .followersCount(0L)
-                .followingCount(0L)
+                .followersCount(userFollowRepository.countByFollowedId(user.getId()))
+                .followingCount(userFollowRepository.countByFollowerId(user.getId()))
                 .build();
     }
 

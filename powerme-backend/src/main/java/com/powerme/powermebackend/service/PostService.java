@@ -51,7 +51,7 @@ public class PostService {
 
         Post savedPost = postRepository.save(post);
 
-        return new PostResponse(
+        PostResponse response = new PostResponse(
                 savedPost.getId(),
                 savedPost.getContent(),
                 savedPost.getCreatedAt(),
@@ -59,6 +59,8 @@ public class PostService {
                 0L,
                 false
         );
+        response.setProfilePhotoUrl(profilePhotoUrl(user));
+        return response;
     }
 
     @Transactional
@@ -80,7 +82,7 @@ public class PostService {
 
         Post savedPost = postRepository.save(post);
 
-        return new PostResponse(
+        PostResponse response = new PostResponse(
                 savedPost.getId(),
                 savedPost.getContent(),
                 savedPost.getCreatedAt(),
@@ -90,6 +92,8 @@ public class PostService {
                 imageData == null ? null : "/api/posts/" + savedPost.getId() + "/image",
                 true
         );
+        response.setProfilePhotoUrl(profilePhotoUrl(user));
+        return response;
     }
 
     @Transactional
@@ -137,7 +141,7 @@ public class PostService {
                             ? null
                             : "/api/posts/" + post.getId() + "/image";
 
-                    return new PostResponse(
+                    PostResponse response = new PostResponse(
                             post.getId(),
                             post.getContent(),
                             post.getCreatedAt(),
@@ -148,7 +152,15 @@ public class PostService {
                             loggedInUser != null
                                     && post.getUser().getId().equals(loggedInUser.getId())
                     );
+                    response.setProfilePhotoUrl(profilePhotoUrl(post.getUser()));
+                    return response;
                 })
                 .toList();
+    }
+
+    private String profilePhotoUrl(User user) {
+        return user.getProfilePhoto() == null
+                ? null
+                : "/api/users/" + user.getId() + "/profile-photo";
     }
 }

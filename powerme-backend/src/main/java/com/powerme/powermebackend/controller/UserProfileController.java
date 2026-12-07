@@ -1,7 +1,12 @@
 package com.powerme.powermebackend.controller;
 
 import com.powerme.powermebackend.dto.ProfileResponse;
+import com.powerme.powermebackend.dto.PublicProfileResponse;
+import com.powerme.powermebackend.dto.UserSearchResult;
 import com.powerme.powermebackend.entity.User;
+import com.powerme.powermebackend.entity.UserFollow;
+import com.powerme.powermebackend.repository.PostRepository;
+import com.powerme.powermebackend.repository.UserFollowRepository;
 import com.powerme.powermebackend.repository.UserRepository;
 import com.powerme.powermebackend.service.UserService;
 import org.springframework.http.MediaType;
@@ -11,6 +16,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/users")
@@ -18,10 +25,55 @@ public class UserProfileController {
 
     private final UserService userService;
     private final UserRepository userRepository;
+    private final UserFollowRepository followRepository;
+    private final PostRepository postRepository;
 
-    public UserProfileController(UserService userService, UserRepository userRepository) {
+    public UserProfileController(UserService userService, UserRepository userRepository,
+                                 UserFollowRepository followRepository, PostRepository postRepository) {
         this.userService = userService;
         this.userRepository = userRepository;
+        this.followRepository = followRepository;
+        this.postRepository = postRepository;
+    }
+
+    @GetMapping("/search")
+    public List<UserSearchResult> searchUsers(@RequestParam(defaultValue = "") String q) {
+        String query = q.trim();
+        if (query.isBlank()) return List.of();
+        return userRepository.findTop12ByUsernameContainingIgnoreCaseOrFullNameContainingIgnoreCase(query, query)
+                .stream().map(user -> new UserSearchResult(user.getId(), user.getUsername(), user.getFullName(),
+                        user.getProfilePhoto() == null ? null : "/api/users/" + user.getId() + "/profile-photo"))
+                .toList();
+    }
+
+    @GetMapping("/by-username/{username}")
+    public ResponseEntity<PublicProfileResponse> getPublicProfile(@PathVariable String username, Authentication authentication) {
+        User user = userRepository.findByUsername(username).orElse(null);
+        if (user == null) return ResponseEntity.notFound().build();
+        User viewer = authentication == null ? null : userRepository.findByEmail(authentication.getName()).orElse(null);
+        boolean following = viewer != null && followRepository.existsByFollowerIdAndFollowedId(viewer.getId(), user.getId());
+        return ResponseEntity.ok(new PublicProfileResponse(user.getId(), user.getUsername(), user.getFullName(), user.getBio(),
+                user.getProfilePhoto() == null ? null : "/api/users/" + user.getId() + "/profile-photo",
+                postRepository.countByUserId(user.getId()), followRepository.countByFollowedId(user.getId()),
+                followRepository.countByFollowerId(user.getId()), following));
+    }
+
+    @PostMapping("/{userId}/follow")
+    public ResponseEntity<Void> followUser(@PathVariable Long userId, Authentication authentication) {
+        User follower = userRepository.findByEmail(authentication.getName()).orElseThrow();
+        User followed = userRepository.findById(userId).orElse(null);
+        if (followed == null) return ResponseEntity.notFound().build();
+        if (follower.getId().equals(userId)) return ResponseEntity.badRequest().build();
+        if (!followRepository.existsByFollowerIdAndFollowedId(follower.getId(), userId))
+            followRepository.save(new UserFollow(follower, followed, LocalDateTime.now()));
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{userId}/follow")
+    public ResponseEntity<Void> unfollowUser(@PathVariable Long userId, Authentication authentication) {
+        User follower = userRepository.findByEmail(authentication.getName()).orElseThrow();
+        followRepository.deleteByFollowerIdAndFollowedId(follower.getId(), userId);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/me")

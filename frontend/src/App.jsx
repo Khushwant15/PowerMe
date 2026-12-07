@@ -6,6 +6,13 @@ const API_BASE_URL = "http://localhost:8080/api";
 
 function App() {
   const [posts, setPosts] = useState([]);
+  const [stories, setStories] = useState([]);
+  const [storyViewer, setStoryViewer] = useState(null);
+  const [seenStoryIds, setSeenStoryIds] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("powermeSeenStoryIds") || "[]"); }
+    catch { return []; }
+  });
+  const [storyUploading, setStoryUploading] = useState(false);
   const [token, setToken] = useState(
     () => sessionStorage.getItem("powermeToken") || ""
   );
@@ -46,6 +53,23 @@ function App() {
   const [profilePhotoVersion, setProfilePhotoVersion] = useState(0);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [profileSearchOpen, setProfileSearchOpen] = useState(false);
+  const [profileSearchQuery, setProfileSearchQuery] = useState("");
+  const [profileSearchResults, setProfileSearchResults] = useState([]);
+  const [profileSearchLoading, setProfileSearchLoading] = useState(false);
+  const [profileSearchHistory, setProfileSearchHistory] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("powermeProfileSearchHistory") || "[]"); }
+    catch { return []; }
+  });
+  const [viewedProfile, setViewedProfile] = useState(null);
+  const [profilePosts, setProfilePosts] = useState([]);
+  const [commentPost, setCommentPost] = useState(null);
+  const [goalPanelOpen, setGoalPanelOpen] = useState(false);
+  const [goals, setGoals] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("powermeGoals") || "[]"); }
+    catch { return []; }
+  });
+  const [goalDraft, setGoalDraft] = useState("");
   const [profilePageOpen, setProfilePageOpen] = useState(() => window.location.hash === "#profile");
   const [profileEditMode, setProfileEditMode] = useState(false);
   const [postModalOpen, setPostModalOpen] = useState(false);
@@ -93,6 +117,152 @@ function App() {
   useEffect(() => {
     loadPosts();
   }, [loadPosts]);
+
+  const loadStories = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/stories`);
+      if (!response.ok) return;
+      const data = await response.json();
+      setStories(Array.isArray(data) ? data : []);
+    } catch {
+      setStories([]);
+    }
+  }, []);
+
+  function markStorySeen(storyId) {
+    setSeenStoryIds((current) => {
+      if (current.includes(storyId)) return current;
+      const next = [...current, storyId];
+      localStorage.setItem("powermeSeenStoryIds", JSON.stringify(next));
+      return next;
+    });
+  }
+
+  useEffect(() => {
+    loadStories();
+  }, [loadStories]);
+
+  useEffect(() => {
+    if (profileSearchQuery.trim().length < 1) {
+      setProfileSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setProfileSearchLoading(true);
+      try {
+        const response = await fetch(`${API_BASE_URL}/users/search?q=${encodeURIComponent(profileSearchQuery.trim())}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        setProfileSearchResults(response.ok ? await response.json() : []);
+      } catch { setProfileSearchResults([]); }
+      finally { setProfileSearchLoading(false); }
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [profileSearchQuery, token]);
+
+  async function openPublicProfile(username) {
+    setProfileSearchOpen(false);
+    setProfileSearchQuery("");
+    if (profile?.username === username) {
+      setViewedProfile(null);
+      setProfilePageOpen(true);
+      window.location.hash = "profile";
+      return;
+    }
+    try {
+      const response = await fetch(`${API_BASE_URL}/users/by-username/${encodeURIComponent(username)}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!response.ok) throw new Error("Could not load this profile.");
+      const data = await response.json();
+      setViewedProfile(data);
+      setProfilePosts(posts.filter((post) => post.username === data.username));
+      const historyEntry = { id: data.id, username: data.username, fullName: data.fullName, profilePhotoUrl: data.profilePhotoUrl };
+      setProfileSearchHistory((current) => {
+        const next = [historyEntry, ...current.filter((item) => item.username !== data.username)].slice(0, 12);
+        localStorage.setItem("powermeProfileSearchHistory", JSON.stringify(next));
+        return next;
+      });
+      setProfilePageOpen(false);
+      window.location.hash = `user/${encodeURIComponent(username)}`;
+    } catch (err) { setError(err.message); }
+  }
+
+  async function toggleFollowProfile() {
+    if (!token || !viewedProfile) return;
+    const following = viewedProfile.following;
+    const response = await fetch(`${API_BASE_URL}/users/${viewedProfile.id}/follow`, {
+      method: following ? "DELETE" : "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) { setError("Could not update follow status."); return; }
+    setViewedProfile((current) => ({ ...current, following: !following,
+      followersCount: Math.max(0, Number(current.followersCount || 0) + (following ? -1 : 1)) }));
+    try {
+      const response = await fetch(`${API_BASE_URL}/users/me`, { headers: { Authorization: `Bearer ${token}` } });
+      if (response.ok) setProfile(await response.json());
+    } catch { /* The saved follow state remains valid; refresh the count when opening my profile. */ }
+  }
+
+  function removeProfileFromHistory(username) {
+    setProfileSearchHistory((current) => {
+      const next = current.filter((item) => item.username !== username);
+      localStorage.setItem("powermeProfileSearchHistory", JSON.stringify(next));
+      return next;
+    });
+  }
+
+  function addGoal(event) {
+    event.preventDefault();
+    const title = goalDraft.trim();
+    if (!title) return;
+    setGoals((current) => {
+      const next = [{ id: Date.now(), title }, ...current];
+      localStorage.setItem("powermeGoals", JSON.stringify(next));
+      return next;
+    });
+    setGoalDraft("");
+  }
+
+  function removeGoal(goalId) {
+    setGoals((current) => {
+      const next = current.filter((goal) => goal.id !== goalId);
+      localStorage.setItem("powermeGoals", JSON.stringify(next));
+      return next;
+    });
+  }
+
+  async function handleCreateStory(event) {
+    const image = event.target.files?.[0];
+    event.target.value = "";
+    if (!image) return;
+    if (!token) {
+      setAuthMode("login");
+      setError("Log in to share a story.");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("image", image);
+    setStoryUploading(true);
+    setError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/stories`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.detail || data.message || "Unable to upload story.");
+      }
+      await loadStories();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setStoryUploading(false);
+    }
+  }
 
   useEffect(() => {
     const syncProfilePage = () => {
@@ -156,7 +326,8 @@ function App() {
       sessionStorage.setItem("powermeToken", receivedToken);
       setToken(receivedToken);
       setPassword("");
-      setMessage("Logged in successfully.");
+      setMessage("Welcome back to PowerMe.");
+      window.setTimeout(() => setMessage((current) => current === "Welcome back to PowerMe." ? "" : current), 2800);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -312,6 +483,7 @@ function App() {
 
       setProfile(data);
       setProfilePhotoVersion(Date.now());
+      window.setTimeout(() => setProfilePhotoVersion(Date.now()), 50);
       setProfileUsername(data.username || "");
       setProfileBio(data.bio || "");
       setCurrentPassword("");
@@ -572,12 +744,39 @@ function App() {
   return (
     <div className="powerme-app">
       <header className="topbar">
-        <a className="brand" href="#home">
+        <a className="brand" href="#home" onClick={() => { setViewedProfile(null); setProfilePageOpen(false); }}>
           POWER<span>ME</span>
         </a>
 
         <div className="topbar-right">
-          <span className="community-label">POWERLIFTING COMMUNITY</span>
+          {token && <div className="profile-search-wrap">
+            <button className="profile-search-toggle" type="button" aria-label="Search profiles"
+              aria-expanded={profileSearchOpen} onClick={() => setProfileSearchOpen((open) => !open)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+            </button>
+            {profileSearchOpen && <div className="profile-search-panel" role="dialog" aria-modal="true" aria-label="Search profiles">
+              <div className="profile-search-title"><strong>Search</strong><button type="button" onClick={() => setProfileSearchOpen(false)} aria-label="Close search">×</button></div>
+              <input autoFocus value={profileSearchQuery} onChange={(event) => setProfileSearchQuery(event.target.value)} placeholder="Search people" aria-label="Search people" />
+              <div className="profile-search-results">
+                {profileSearchResults.map((person) => <button key={person.id} type="button" onClick={() => openPublicProfile(person.username)}>
+                  <span className="search-result-avatar">{person.profilePhotoUrl && <img src={`http://localhost:8080${person.profilePhotoUrl}`} alt="" />}{!person.profilePhotoUrl && (person.username || "P").charAt(0).toUpperCase()}</span>
+                  <span><strong>{person.username}</strong><small>{person.fullName}</small></span>
+                </button>)}
+                {profileSearchLoading && <p>Searching profiles…</p>}
+                {!profileSearchLoading && profileSearchQuery.trim() && !profileSearchResults.length && <p>No profiles found</p>}
+                {!profileSearchQuery.trim() && profileSearchHistory.length > 0 && <>
+                  <div className="search-history-heading">Recent</div>
+                  {profileSearchHistory.map((person) => <div className="search-history-row" key={person.username}>
+                    <button type="button" className="search-history-profile" onClick={() => openPublicProfile(person.username)}>
+                      <span className="search-result-avatar">{person.profilePhotoUrl && <img src={`http://localhost:8080${person.profilePhotoUrl}`} alt="" />}{!person.profilePhotoUrl && (person.username || "P").charAt(0).toUpperCase()}</span>
+                      <span><strong>{person.username}</strong><small>{person.fullName}</small></span>
+                    </button>
+                    <button type="button" className="search-history-remove" onClick={() => removeProfileFromHistory(person.username)} aria-label={`Remove ${person.username} from search history`}>×</button>
+                  </div>)}
+                </>}
+              </div>
+            </div>}
+          </div>}
           {token && profile && (
             <div className="profile-menu">
               <button
@@ -587,13 +786,16 @@ function App() {
                 aria-expanded={profileMenuOpen}
                 onClick={() => setProfileMenuOpen((open) => !open)}
               >
-                {profile.profilePhotoUrl ? (
+                <span className="avatar-fallback">
+                  {(profile.username || "P").charAt(0).toUpperCase()}
+                </span>
+                {profile.profilePhotoUrl && (
                   <img
-                    src={`http://127.0.0.1:8080${profile.profilePhotoUrl}`}
+                    className="avatar-photo"
+                    src={`http://127.0.0.1:8080${profile.profilePhotoUrl}?v=${profilePhotoVersion}`}
                     alt="Profile"
+                    onError={(event) => { event.currentTarget.style.display = "none"; }}
                   />
-                ) : (
-                  (profile.username || "P").charAt(0).toUpperCase()
                 )}
               </button>
 
@@ -604,13 +806,14 @@ function App() {
                     onClick={() => {
                       
                       setProfileMenuOpen(false);
+                      setViewedProfile(null);
                       setProfilePageOpen(true);
                       window.location.hash = "profile";
                     }}
                   >
                     View profile
                   </button>
-                  <button type="button" onClick={handleLogout}>
+                  <button type="button" className="logout-menu-action" onClick={handleLogout}>
                     Log out
                   </button>
                 </div>
@@ -621,7 +824,27 @@ function App() {
       </header>
 
       <main className="main-content" id="home">
-        {profilePageOpen && profile ? (
+        {viewedProfile ? (
+          <section className="profile-page public-profile-page">
+            <button type="button" className="profile-page-back" onClick={() => { setViewedProfile(null); window.location.hash = ""; }}>← Back to feed</button>
+            <div className="profile-page-card">
+              <div className="profile-page-header">
+                <div className="instagram-profile-avatar">
+                  {viewedProfile.profilePhotoUrl ? <img src={`http://localhost:8080${viewedProfile.profilePhotoUrl}`} alt={`${viewedProfile.username} profile`} /> : <span>{(viewedProfile.username || "P").charAt(0).toUpperCase()}</span>}
+                </div>
+                <div className="instagram-profile-details">
+                  <div className="instagram-profile-name-row"><h1>{viewedProfile.username}</h1></div>
+                  <div className="instagram-profile-stats">
+                    <span><strong>{viewedProfile.postCount}</strong> posts</span><span><strong>{viewedProfile.followersCount}</strong> followers</span><span><strong>{viewedProfile.followingCount}</strong> following</span>
+                  </div>
+                  <div className="instagram-profile-bio"><strong>{viewedProfile.fullName}</strong><span>{viewedProfile.bio || "PowerMe lifter"}</span></div>
+                  {token && <button type="button" className={`follow-profile-button ${viewedProfile.following ? "is-following" : ""}`} onClick={toggleFollowProfile}>{viewedProfile.following ? "Unfollow" : "Follow"}</button>}
+                </div>
+              </div>
+            </div>
+            <div className="public-profile-posts">{profilePosts.length ? profilePosts.map((post) => <article key={post.id} className="public-profile-post"><p>{post.content}</p>{post.imageUrl && <img src={`http://localhost:8080${post.imageUrl}`} alt={`Post by ${post.username}`} />}</article>) : <p className="profile-empty-posts">No posts yet</p>}</div>
+          </section>
+        ) : profilePageOpen && profile ? (
           <section className="profile-page">
             <button
               type="button"
@@ -640,13 +863,20 @@ function App() {
                 <div className="instagram-profile-avatar">
                   {profilePhotoPreview ? (
                     <img src={profilePhotoPreview} alt="New profile preview" />
-                  ) : profile.profilePhotoUrl ? (
-                    <img
-                      src={`http://127.0.0.1:8080${profile.profilePhotoUrl}`}
-                      alt={`${profile.username} profile`}
-                    />
                   ) : (
-                    <span>{(profile.username || "P").charAt(0).toUpperCase()}</span>
+                    <>
+                      <span className="avatar-fallback profile-fallback">
+                        {(profile.username || "P").charAt(0).toUpperCase()}
+                      </span>
+                      {profile.profilePhotoUrl && (
+                        <img
+                          className="avatar-photo"
+                          src={`http://127.0.0.1:8080${profile.profilePhotoUrl}?v=${profilePhotoVersion}`}
+                          alt={`${profile.username} profile`}
+                          onError={(event) => { event.currentTarget.style.display = "none"; }}
+                        />
+                      )}
+                    </>
                   )}
                 </div>
 
@@ -757,13 +987,41 @@ function App() {
             </div>
           </section>
         ) : (
-          <>        <section className="welcome-section">
-          <p className="eyebrow">TRAIN. SHARE. GET STRONGER.</p>
-          <h1>Your strength community.</h1>
-          <p className="welcome-description">
-            Share your progress, celebrate PRs, and connect with lifters.
-          </p>
-        </section>
+          <>
+        {token && <section className="stories-section" aria-label="Stories">
+          <div className="stories-list">
+            <label className="story-item story-create">
+              <input
+                className="hidden-file-input"
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={handleCreateStory}
+                disabled={storyUploading}
+              />
+              <span className="story-ring story-add-ring" aria-hidden="true">
+                <span>{storyUploading ? "…" : "+"}</span>
+              </span>
+              <span className="story-name">{storyUploading ? "Uploading" : "Add story"}</span>
+            </label>
+            {[...new Set(stories.map((story) => story.username))].map((author) => {
+              const authorStories = stories.filter((story) => story.username === author);
+              return (
+                <button
+                  className="story-item"
+                  type="button"
+                  key={author}
+                  onClick={() => { markStorySeen(authorStories[0].id); setStoryViewer(authorStories[0]); }}
+                  aria-label={`View ${author}'s story`}
+                >
+                  <span className={`story-ring ${authorStories.every((story) => seenStoryIds.includes(story.id)) ? "story-ring-seen" : ""}`}>
+                    <span className="story-avatar-letter">{author.charAt(0).toUpperCase()}{authorStories[0].profilePhotoUrl && <img src={`http://localhost:8080${authorStories[0].profilePhotoUrl}`} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} />}</span>
+                  </span>
+                  <span className="story-name">{author}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>}
 
         {error && (
           <div className="notice error-notice" role="alert">
@@ -772,22 +1030,13 @@ function App() {
         )}
 
         {message && (
-          <div className="notice success-notice" role="status">
+          <div className={`notice ${message === "Welcome back to PowerMe." ? "auth-state-notice login-state-notice" : message === "You have logged out." ? "auth-state-notice logout-state-notice" : "success-notice"}`} role="status">
             {message}
           </div>
         )}
 
-        <section className="account-panel">
-          {token ? (
-            <div className="logged-in-panel">
-              <div>
-                <span className="status-dot" />
-                <strong>You are logged in</strong>
-                <p>You can publish posts and like other lifters' posts.</p>
-              </div>
-            </div>
-          ) : (
-            <>
+        {!token && (
+          <section className="account-panel">
               <div className="auth-tabs">
                 <button
                   type="button"
@@ -898,26 +1147,10 @@ function App() {
                   )}
                 </>
               )}
-            </>
-          )}
-        </section>
+          </section>
+        )}
 
-        <section className="feed-section">
-          <div className="feed-heading">
-            <div>
-              <p className="eyebrow">THE COMMUNITY</p>
-              <h2>Latest posts</h2>
-            </div>
-
-            <button
-              className="refresh-button"
-              onClick={loadPosts}
-              disabled={loading}
-            >
-              {loading ? "Loading..." : "Refresh"}
-            </button>
-          </div>
-
+        {token && <section className="feed-section">
           {loading ? (
             <div className="empty-state">Loading posts...</div>
           ) : posts.length === 0 ? (
@@ -934,13 +1167,22 @@ function App() {
                   <article className="post-card" key={post.id}>
                     <div className="post-author-row">
                       <div className="avatar">
-                        {(post.username || "P")
-                          .charAt(0)
-                          .toUpperCase()}
+                        <span className="post-avatar-fallback">
+                          {(post.username || "P").charAt(0).toUpperCase()}
+                        </span>
+                        {post.profilePhotoUrl && (
+                          <img
+                            src={`http://localhost:8080${post.profilePhotoUrl}`}
+                            alt=""
+                            onError={(event) => { event.currentTarget.style.display = "none"; }}
+                          />
+                        )}
                       </div>
 
                       <div className="post-author">
-                        <strong>{post.username || "PowerMe member"}</strong>
+                        <button type="button" className="post-author-profile-link" disabled={!post.username} onClick={() => openPublicProfile(post.username)}>
+                          {post.username || "PowerMe member"}
+                        </button>
                         <span>
                           {post.createdAt
                             ? new Date(post.createdAt).toLocaleString()
@@ -985,11 +1227,13 @@ function App() {
                     )}
 
                     {post.imageUrl && (
-                      <img
-                        className="post-image"
-                        src={`http://127.0.0.1:8080${post.imageUrl}`}
-                        alt={`Post by ${post.username || "PowerMe member"}`}
-                      />
+                      <div className="post-image-frame">
+                        <img
+                          className="post-image"
+                          src={`http://127.0.0.1:8080${post.imageUrl}`}
+                          alt={`Post by ${post.username || "PowerMe member"}`}
+                        />
+                      </div>
                     )}
 
                     <div className="post-actions">
@@ -1008,78 +1252,42 @@ function App() {
                         <span className="heart-icon" aria-hidden="true">
                           {post.liked ? "♥" : "♡"}
                         </span>
-                        <span>
-                          {isLiking
-                            ? "Updating..."
-                            : post.liked
-                              ? "Unlike"
-                              : "Like"}
-                        </span>
                       </button>
+                      <span className="action-count" aria-label={`${Number(post.likeCount || 0)} likes`}>{Number(post.likeCount || 0)}</span>
 
-                      <span className="like-count">
-                        {Number(post.likeCount || 0)}{" "}
-                        {Number(post.likeCount || 0) === 1 ? "like" : "likes"}
-                      </span>
+                      <button
+                        type="button"
+                        className="comment-action-button"
+                        onClick={() => setCommentPost(post)}
+                        aria-label={`Comment on post by ${post.username}`}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.2A7.5 7.5 0 1 1 20 11.5Z"/></svg>
+                      </button>
+                      <span className="action-count" aria-label={`${(commentsByPost[post.id] || []).length} comments`}>{(commentsByPost[post.id] || []).length}</span>
                     </div>
 
-                    <section className="comments-section">
-                      <h3>
-                        {(commentsByPost[post.id] || []).length} {(commentsByPost[post.id] || []).length === 1 ? "comment" : "comments"}
-                      </h3>
-
-                      <div className="comments-list">
-                        {(commentsByPost[post.id] || []).map((comment) => (
-                          <div className="comment-item" key={comment.id}>
-                            <strong>{comment.username}</strong>
-                            <span>
-                              {comment.createdAt
-                                ? new Date(comment.createdAt).toLocaleString()
-                                : ""}
-                            </span>
-                            <p>{comment.content}</p>
-                          </div>
-                        ))}
-                      </div>
-
-                      {token && (
-                        <form
-                          className="comment-form"
-                          onSubmit={(event) => handleAddComment(event, post.id)}
-                        >
-                          <input
-                            type="text"
-                            value={commentDrafts[post.id] || ""}
-                            onChange={(event) =>
-                              setCommentDrafts((current) => ({
-                                ...current,
-                                [post.id]: event.target.value,
-                              }))
-                            }
-                            placeholder="Write a comment..."
-                            maxLength={1000}
-                            required
-                          />
-                          <button
-                            type="submit"
-                            className="comment-button"
-                            disabled={commentingPosts.includes(post.id)}
-                          >
-                            {commentingPosts.includes(post.id) ? "Adding..." : "Comment"}
-                          </button>
-                        </form>
-                      )}
-                    </section>
                   </article>
                 );
               })}
             </div>
           )}
-        </section>
+        </section>}
                 </>
         )}
       </main>
-      {token && !profilePageOpen && (
+      {token && <button type="button" className="side-goals-button" onClick={() => setGoalPanelOpen(true)} aria-label="Open goals">
+        <span aria-hidden="true">◎</span><span>Goals</span>
+      </button>}
+
+      {token && goalPanelOpen && <div className="goal-dialog-backdrop" role="dialog" aria-modal="true" aria-label="Strength goals" onMouseDown={(event) => { if (event.target === event.currentTarget) setGoalPanelOpen(false); }}>
+        <section className="goal-dialog">
+          <div className="goal-dialog-header"><h2>Your goals</h2><button type="button" onClick={() => setGoalPanelOpen(false)} aria-label="Close goals">×</button></div>
+          <form onSubmit={addGoal} className="goal-add-form"><input value={goalDraft} onChange={(event) => setGoalDraft(event.target.value)} placeholder="Add a strength goal" maxLength={120} required /><button type="submit">Add</button></form>
+          {goals.length ? <ul className="goal-list">{goals.map((goal) => <li key={goal.id}><span>{goal.title}</span><button type="button" onClick={() => removeGoal(goal.id)} aria-label={`Remove goal ${goal.title}`}>×</button></li>)}</ul> : <p className="goal-empty">Add a goal to keep your training focus close.</p>}
+        </section>
+      </div>}
+
+      {token && !profilePageOpen && !viewedProfile && (
         <button
           type="button"
           className="bottom-create-post-button"
@@ -1160,6 +1368,67 @@ function App() {
                 </button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+
+      {storyViewer && (
+        <div
+          className="story-viewer-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${storyViewer.username}'s story`}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setStoryViewer(null);
+          }}
+        >
+          <section className="story-viewer">
+            <div className="story-viewer-topbar">
+              <strong>{storyViewer.username}</strong>
+              <span>{new Date(storyViewer.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+              <button type="button" onClick={() => setStoryViewer(null)} aria-label="Close story">×</button>
+            </div>
+            <img src={`http://localhost:8080${storyViewer.imageUrl}`} alt={`Story by ${storyViewer.username}`} />
+            <div className="story-viewer-controls">
+              <button
+                type="button"
+                onClick={() => {
+                  const index = stories.findIndex((story) => story.id === storyViewer.id);
+                  if (index > 0) { markStorySeen(stories[index - 1].id); setStoryViewer(stories[index - 1]); }
+                }}
+                disabled={stories.findIndex((story) => story.id === storyViewer.id) <= 0}
+                aria-label="Previous story"
+              >‹</button>
+              <button
+                type="button"
+                onClick={() => {
+                  const index = stories.findIndex((story) => story.id === storyViewer.id);
+                  if (index < stories.length - 1) { markStorySeen(stories[index + 1].id); setStoryViewer(stories[index + 1]); }
+                }}
+                disabled={stories.findIndex((story) => story.id === storyViewer.id) >= stories.length - 1}
+                aria-label="Next story"
+              >›</button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {commentPost && (
+        <div className="comment-dialog-backdrop" role="dialog" aria-modal="true" aria-label={`Comments on ${commentPost.username}'s post`}
+          onMouseDown={(event) => { if (event.target === event.currentTarget) setCommentPost(null); }}>
+          <section className="comment-dialog">
+            <div className="comment-dialog-header"><strong>Comments</strong><button type="button" onClick={() => setCommentPost(null)} aria-label="Close comments">×</button></div>
+            <div className="comment-dialog-post"><strong>{commentPost.username}</strong>{commentPost.content && <p>{commentPost.content}</p>}</div>
+            <div className="comment-dialog-list">
+              {(commentsByPost[commentPost.id] || []).length ? (commentsByPost[commentPost.id] || []).map((comment) => (
+                <div className="comment-item" key={comment.id}><strong>{comment.username}</strong><span>{comment.createdAt ? new Date(comment.createdAt).toLocaleString() : ""}</span><p>{comment.content}</p></div>
+              )) : <p className="no-comments">No comments yet</p>}
+            </div>
+            {token && <form className="comment-form" onSubmit={(event) => handleAddComment(event, commentPost.id)}>
+              <input autoFocus type="text" value={commentDrafts[commentPost.id] || ""}
+                onChange={(event) => setCommentDrafts((current) => ({ ...current, [commentPost.id]: event.target.value }))}
+                placeholder="Your thoughts..." aria-label="Your thoughts" maxLength={1000} required />
+            </form>}
           </section>
         </div>
       )}

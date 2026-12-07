@@ -12,6 +12,7 @@ public class PostResponse {
     private long likeCount;
     private boolean liked;
     private String imageUrl;
+    private String profilePhotoUrl;
     private boolean owned;
 
     public PostResponse() {
@@ -104,5 +105,13 @@ public class PostResponse {
 
     public String getImageUrl() {
         return imageUrl;
+    }
+
+    public String getProfilePhotoUrl() {
+        return profilePhotoUrl;
+    }
+
+    public void setProfilePhotoUrl(String profilePhotoUrl) {
+        this.profilePhotoUrl = profilePhotoUrl;
     }
 }

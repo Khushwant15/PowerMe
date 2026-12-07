@@ -18,8 +18,7 @@ public class Post {
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
-    @Lob
-    @Column(name = "image_data")
+    @Column(name = "image_data", columnDefinition = "bytea")
     private byte[] imageData;
 
     @Column(name = "image_type")

@@ -18,8 +18,32 @@ public class DatabaseMigration implements CommandLineRunner {
         jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_number varchar(255)");
         jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS date_of_birth date");
         jdbcTemplate.execute("CREATE UNIQUE INDEX IF NOT EXISTS uk_users_phone_number ON users(phone_number) WHERE phone_number IS NOT NULL");
-        jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_photo oid");
+        jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_photo bytea");
         jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_photo_type varchar(255)");
         jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS bio text");
+
+        migrateOidColumn("posts", "image_data");
+        migrateOidColumn("users", "profile_photo");
+    }
+
+    private void migrateOidColumn(String tableName, String columnName) {
+        try {
+            String columnType = jdbcTemplate.queryForObject(
+                    "SELECT data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ? AND column_name = ?",
+                    String.class,
+                    tableName,
+                    columnName
+            );
+
+            if ("oid".equalsIgnoreCase(columnType)) {
+                jdbcTemplate.execute(
+                        "ALTER TABLE " + tableName
+                                + " ALTER COLUMN " + columnName
+                                + " TYPE bytea USING lo_get(" + columnName + ")"
+                );
+            }
+        } catch (Exception ignored) {
+            // Migration is best-effort; Hibernate will map the bytea column going forward.
+        }
     }
 }

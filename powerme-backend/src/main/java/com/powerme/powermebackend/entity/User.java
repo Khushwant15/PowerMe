@@ -36,8 +36,7 @@ public class User {
     @Column(columnDefinition = "TEXT")
     private String bio;
 
-    @Lob
-    @Column(name = "profile_photo")
+    @Column(name = "profile_photo", columnDefinition = "bytea")
     private byte[] profilePhoto;
 
     @Column(name = "profile_photo_type")
