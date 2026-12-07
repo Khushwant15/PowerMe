@@ -3,6 +3,11 @@ import { useCallback, useEffect, useState } from "react";
 import "./App.css";
 
 const API_BASE_URL = "http://localhost:8080/api";
+const COURSE_CATEGORIES = [
+  { id: "powerlifting", name: "Powerlifting", description: "Strength training and lifting technique." },
+  { id: "weight-loss", name: "Weight loss", description: "Training plans focused on weight loss." },
+  { id: "weight-gain", name: "Weight gain", description: "Training plans focused on weight gain." },
+];
 
 function App() {
   const [posts, setPosts] = useState([]);
@@ -68,12 +73,11 @@ function App() {
   const [followListLoading, setFollowListLoading] = useState(false);
   const [profilePosts, setProfilePosts] = useState([]);
   const [commentPost, setCommentPost] = useState(null);
-  const [goalPanelOpen, setGoalPanelOpen] = useState(false);
-  const [goals, setGoals] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("powermeGoals") || "[]"); }
+  const [coursesPanelOpen, setCoursesPanelOpen] = useState(false);
+  const [selectedCourses, setSelectedCourses] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("powermeCourses") || "[]"); }
     catch { return []; }
   });
-  const [goalDraft, setGoalDraft] = useState("");
   const [profilePageOpen, setProfilePageOpen] = useState(() => window.location.hash === "#profile");
   const [profileEditMode, setProfileEditMode] = useState(false);
   const [postModalOpen, setPostModalOpen] = useState(false);
@@ -251,22 +255,12 @@ function App() {
     });
   }
 
-  function addGoal(event) {
-    event.preventDefault();
-    const title = goalDraft.trim();
-    if (!title) return;
-    setGoals((current) => {
-      const next = [{ id: Date.now(), title }, ...current];
-      localStorage.setItem("powermeGoals", JSON.stringify(next));
-      return next;
-    });
-    setGoalDraft("");
-  }
-
-  function removeGoal(goalId) {
-    setGoals((current) => {
-      const next = current.filter((goal) => goal.id !== goalId);
-      localStorage.setItem("powermeGoals", JSON.stringify(next));
+  function toggleCourse(courseId) {
+    setSelectedCourses((current) => {
+      const next = current.includes(courseId)
+        ? current.filter((id) => id !== courseId)
+        : [...current, courseId];
+      localStorage.setItem("powermeCourses", JSON.stringify(next));
       return next;
     });
   }
@@ -1316,15 +1310,24 @@ function App() {
                 </>
         )}
       </main>
-      {token && <button type="button" className="side-goals-button" onClick={() => setGoalPanelOpen(true)} aria-label="Open goals">
-        <span aria-hidden="true">◎</span><span>Goals</span>
+      {token && <button type="button" className="side-courses-button" onClick={() => setCoursesPanelOpen(true)} aria-label="Open courses">
+        <span aria-hidden="true">◎</span><span>Courses</span>
       </button>}
 
-      {token && goalPanelOpen && <div className="goal-dialog-backdrop" role="dialog" aria-modal="true" aria-label="Strength goals" onMouseDown={(event) => { if (event.target === event.currentTarget) setGoalPanelOpen(false); }}>
-        <section className="goal-dialog">
-          <div className="goal-dialog-header"><h2>Your goals</h2><button type="button" onClick={() => setGoalPanelOpen(false)} aria-label="Close goals">×</button></div>
-          <form onSubmit={addGoal} className="goal-add-form"><input value={goalDraft} onChange={(event) => setGoalDraft(event.target.value)} placeholder="Add a strength goal" maxLength={120} required /><button type="submit">Add</button></form>
-          {goals.length ? <ul className="goal-list">{goals.map((goal) => <li key={goal.id}><span>{goal.title}</span><button type="button" onClick={() => removeGoal(goal.id)} aria-label={`Remove goal ${goal.title}`}>×</button></li>)}</ul> : <p className="goal-empty">Add a goal to keep your training focus close.</p>}
+      {token && coursesPanelOpen && <div className="courses-dialog-backdrop" role="dialog" aria-modal="true" aria-label="Courses" onMouseDown={(event) => { if (event.target === event.currentTarget) setCoursesPanelOpen(false); }}>
+        <section className="courses-dialog">
+          <div className="courses-dialog-header"><h2>Courses</h2><button type="button" onClick={() => setCoursesPanelOpen(false)} aria-label="Close courses">×</button></div>
+          <p className="courses-intro">Choose the training categories you want to follow.</p>
+          <div className="course-category-list">
+            {COURSE_CATEGORIES.map((course) => {
+              const selected = selectedCourses.includes(course.id);
+              return <button key={course.id} type="button" className={`course-category-card ${selected ? "is-selected" : ""}`} aria-pressed={selected} onClick={() => toggleCourse(course.id)}>
+                <span className="course-category-indicator" aria-hidden="true">{selected ? "✓" : "+"}</span>
+                <span className="course-category-copy"><strong>{course.name}</strong><small>{course.description}</small></span>
+                <span className="course-category-action">{selected ? "Selected" : "Select"}</span>
+              </button>;
+            })}
+          </div>
         </section>
       </div>}
 
