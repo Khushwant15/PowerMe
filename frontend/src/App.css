@@ -492,7 +492,7 @@ button:disabled {
   place-items: center;
   padding: 3px;
   border-radius: 50%;
-  background: conic-gradient(from 20deg, #ffbd4a 0deg, #ff7a3d 100deg, #ed3e83 200deg, #a447d5 300deg, #ffbd4a 360deg);
+  background: conic-gradient(from 15deg, #ffd36e 0deg, #ff3b72 90deg, #c135a5 185deg, #7654e8 275deg, #42a5f5 325deg, #ffd36e 360deg);
   box-shadow: 0 0 0 1px #ffffff12, 0 3px 12px #d6297633;
   transition: transform 160ms ease, box-shadow 160ms ease;
 }
