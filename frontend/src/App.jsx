@@ -850,7 +850,7 @@ function App() {
                     <span><strong>{viewedProfile.postCount}</strong> posts</span><span><strong>{viewedProfile.followersCount}</strong> followers</span><span><strong>{viewedProfile.followingCount}</strong> following</span>
                   </div>
                   <div className="instagram-profile-bio"><strong>{viewedProfile.fullName}</strong><span>{viewedProfile.bio || "PowerMe lifter"}</span></div>
-                  {token && <button type="button" className={`follow-profile-button ${viewedProfile.following ? "is-following" : ""}`} onClick={toggleFollowProfile} disabled={followUpdating}>{followUpdating ? "Updating…" : viewedProfile.following ? "Unfollow" : "Follow"}</button>}
+                  {token && <button type="button" className={`follow-profile-button ${viewedProfile.following ? "is-following" : ""}`} onClick={toggleFollowProfile} disabled={followUpdating}>{viewedProfile.following ? "Unfollow" : "Follow"}</button>}
                 </div>
               </div>
             </div>
