@@ -62,6 +62,7 @@ function App() {
     catch { return []; }
   });
   const [viewedProfile, setViewedProfile] = useState(null);
+  const [followUpdating, setFollowUpdating] = useState(false);
   const [profilePosts, setProfilePosts] = useState([]);
   const [commentPost, setCommentPost] = useState(null);
   const [goalPanelOpen, setGoalPanelOpen] = useState(false);
@@ -189,19 +190,30 @@ function App() {
   }
 
   async function toggleFollowProfile() {
-    if (!token || !viewedProfile) return;
+    if (!token || !viewedProfile || followUpdating) return;
     const following = viewedProfile.following;
-    const response = await fetch(`${API_BASE_URL}/users/${viewedProfile.id}/follow`, {
-      method: following ? "DELETE" : "POST",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!response.ok) { setError("Could not update follow status."); return; }
-    setViewedProfile((current) => ({ ...current, following: !following,
-      followersCount: Math.max(0, Number(current.followersCount || 0) + (following ? -1 : 1)) }));
+    setFollowUpdating(true);
+    setError("");
     try {
-      const response = await fetch(`${API_BASE_URL}/users/me`, { headers: { Authorization: `Bearer ${token}` } });
-      if (response.ok) setProfile(await response.json());
-    } catch { /* The saved follow state remains valid; refresh the count when opening my profile. */ }
+      const response = await fetch(`${API_BASE_URL}/users/${viewedProfile.id}/follow`, {
+        method: following ? "DELETE" : "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) throw new Error("Your session expired. Log in again to manage follows.");
+        const detail = await response.text().catch(() => "");
+        throw new Error(detail || `Could not update follow status (${response.status}).`);
+      }
+
+      setViewedProfile((current) => ({ ...current, following: !following,
+        followersCount: Math.max(0, Number(current.followersCount || 0) + (following ? -1 : 1)) }));
+      const myProfileResponse = await fetch(`${API_BASE_URL}/users/me`, { headers: { Authorization: `Bearer ${token}` } });
+      if (myProfileResponse.ok) setProfile(await myProfileResponse.json());
+    } catch (err) {
+      setError(err.message || "Could not update follow status.");
+    } finally {
+      setFollowUpdating(false);
+    }
   }
 
   function removeProfileFromHistory(username) {
@@ -838,7 +850,7 @@ function App() {
                     <span><strong>{viewedProfile.postCount}</strong> posts</span><span><strong>{viewedProfile.followersCount}</strong> followers</span><span><strong>{viewedProfile.followingCount}</strong> following</span>
                   </div>
                   <div className="instagram-profile-bio"><strong>{viewedProfile.fullName}</strong><span>{viewedProfile.bio || "PowerMe lifter"}</span></div>
-                  {token && <button type="button" className={`follow-profile-button ${viewedProfile.following ? "is-following" : ""}`} onClick={toggleFollowProfile}>{viewedProfile.following ? "Unfollow" : "Follow"}</button>}
+                  {token && <button type="button" className={`follow-profile-button ${viewedProfile.following ? "is-following" : ""}`} onClick={toggleFollowProfile} disabled={followUpdating}>{followUpdating ? "Updating…" : viewedProfile.following ? "Unfollow" : "Follow"}</button>}
                 </div>
               </div>
             </div>

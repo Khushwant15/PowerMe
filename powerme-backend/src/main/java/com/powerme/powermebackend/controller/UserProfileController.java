@@ -72,7 +72,7 @@ public class UserProfileController {
     @DeleteMapping("/{userId}/follow")
     public ResponseEntity<Void> unfollowUser(@PathVariable Long userId, Authentication authentication) {
         User follower = userRepository.findByEmail(authentication.getName()).orElseThrow();
-        followRepository.deleteByFollowerIdAndFollowedId(follower.getId(), userId);
+        followRepository.deleteFollow(follower.getId(), userId);
         return ResponseEntity.noContent().build();
     }
 
