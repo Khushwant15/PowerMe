@@ -41,8 +41,7 @@ public class UserProfileController {
         String query = q.trim();
         if (query.isBlank()) return List.of();
         return userRepository.findTop12ByUsernameContainingIgnoreCaseOrFullNameContainingIgnoreCase(query, query)
-                .stream().map(user -> new UserSearchResult(user.getId(), user.getUsername(), user.getFullName(),
-                        user.getProfilePhoto() == null ? null : "/api/users/" + user.getId() + "/profile-photo"))
+                .stream().map(this::toUserSearchResult)
                 .toList();
     }
 
@@ -56,6 +55,23 @@ public class UserProfileController {
                 user.getProfilePhoto() == null ? null : "/api/users/" + user.getId() + "/profile-photo",
                 postRepository.countByUserId(user.getId()), followRepository.countByFollowedId(user.getId()),
                 followRepository.countByFollowerId(user.getId()), following));
+    }
+
+    @GetMapping("/{userId}/followers")
+    public ResponseEntity<List<UserSearchResult>> getFollowers(@PathVariable Long userId) {
+        if (!userRepository.existsById(userId)) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok(followRepository.findFollowers(userId).stream().map(this::toUserSearchResult).toList());
+    }
+
+    @GetMapping("/{userId}/following")
+    public ResponseEntity<List<UserSearchResult>> getFollowing(@PathVariable Long userId) {
+        if (!userRepository.existsById(userId)) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok(followRepository.findFollowing(userId).stream().map(this::toUserSearchResult).toList());
+    }
+
+    private UserSearchResult toUserSearchResult(User user) {
+        return new UserSearchResult(user.getId(), user.getUsername(), user.getFullName(),
+                user.getProfilePhoto() == null ? null : "/api/users/" + user.getId() + "/profile-photo");
     }
 
     @PostMapping("/{userId}/follow")

@@ -90,7 +90,9 @@ public class SecurityConfig {
                                 "/api/stories/*/image",
                                 "/api/users/*/profile-photo",
                                 "/api/users/search",
-                                "/api/users/by-username/*"
+                                "/api/users/by-username/*",
+                                "/api/users/*/followers",
+                                "/api/users/*/following"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )

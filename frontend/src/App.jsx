@@ -63,6 +63,9 @@ function App() {
   });
   const [viewedProfile, setViewedProfile] = useState(null);
   const [followUpdating, setFollowUpdating] = useState(false);
+  const [followListDialog, setFollowListDialog] = useState(null);
+  const [followListUsers, setFollowListUsers] = useState([]);
+  const [followListLoading, setFollowListLoading] = useState(false);
   const [profilePosts, setProfilePosts] = useState([]);
   const [commentPost, setCommentPost] = useState(null);
   const [goalPanelOpen, setGoalPanelOpen] = useState(false);
@@ -163,6 +166,7 @@ function App() {
 
   async function openPublicProfile(username) {
     setProfileSearchOpen(false);
+    setFollowListDialog(null);
     setProfileSearchQuery("");
     if (profile?.username === username) {
       setViewedProfile(null);
@@ -213,6 +217,25 @@ function App() {
       setError(err.message || "Could not update follow status.");
     } finally {
       setFollowUpdating(false);
+    }
+  }
+
+  async function openFollowList(userId, listType) {
+    setFollowListDialog({ userId, listType });
+    setFollowListUsers([]);
+    setFollowListLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/users/${userId}/${listType}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!response.ok) throw new Error(`Could not load ${listType}.`);
+      const users = await response.json();
+      setFollowListUsers(Array.isArray(users) ? users : []);
+    } catch (err) {
+      setError(err.message);
+      setFollowListDialog(null);
+    } finally {
+      setFollowListLoading(false);
     }
   }
 
@@ -847,7 +870,9 @@ function App() {
                 <div className="instagram-profile-details">
                   <div className="instagram-profile-name-row"><h1>{viewedProfile.username}</h1></div>
                   <div className="instagram-profile-stats">
-                    <span><strong>{viewedProfile.postCount}</strong> posts</span><span><strong>{viewedProfile.followersCount}</strong> followers</span><span><strong>{viewedProfile.followingCount}</strong> following</span>
+                    <span><strong>{viewedProfile.postCount}</strong> posts</span>
+                    <button type="button" className="profile-stat-button" onClick={() => openFollowList(viewedProfile.id, "followers")}><strong>{viewedProfile.followersCount}</strong> followers</button>
+                    <button type="button" className="profile-stat-button" onClick={() => openFollowList(viewedProfile.id, "following")}><strong>{viewedProfile.followingCount}</strong> following</button>
                   </div>
                   <div className="instagram-profile-bio"><strong>{viewedProfile.fullName}</strong><span>{viewedProfile.bio || "PowerMe lifter"}</span></div>
                   {token && <button type="button" className={`follow-profile-button ${viewedProfile.following ? "is-following" : ""}`} onClick={toggleFollowProfile} disabled={followUpdating}>{viewedProfile.following ? "Unfollow" : "Follow"}</button>}
@@ -907,8 +932,8 @@ function App() {
 
                   <div className="instagram-profile-stats">
                     <span><strong>{Number(profile.postCount || 0)}</strong> posts</span>
-                    <span><strong>{Number(profile.followersCount || 0)}</strong> followers</span>
-                    <span><strong>{Number(profile.followingCount || 0)}</strong> following</span>
+                    <button type="button" className="profile-stat-button" onClick={() => openFollowList(profile.id, "followers")}><strong>{Number(profile.followersCount || 0)}</strong> followers</button>
+                    <button type="button" className="profile-stat-button" onClick={() => openFollowList(profile.id, "following")}><strong>{Number(profile.followingCount || 0)}</strong> following</button>
                   </div>
 
                   <div className="instagram-profile-bio">
@@ -1444,6 +1469,19 @@ function App() {
           </section>
         </div>
       )}
+
+      {followListDialog && <div className="follow-list-backdrop" role="dialog" aria-modal="true" aria-label={followListDialog.listType === "followers" ? "Followers" : "Following"}
+        onMouseDown={(event) => { if (event.target === event.currentTarget) setFollowListDialog(null); }}>
+        <section className="follow-list-dialog">
+          <div className="follow-list-header"><h2>{followListDialog.listType === "followers" ? "Followers" : "Following"}</h2><button type="button" onClick={() => setFollowListDialog(null)} aria-label="Close list">×</button></div>
+          <div className="follow-list-content">
+            {followListLoading ? <p className="follow-list-empty">Loading…</p> : followListUsers.length ? followListUsers.map((person) => <button key={person.id} type="button" className="follow-list-user" onClick={() => openPublicProfile(person.username)}>
+              <span className="search-result-avatar">{(person.username || "P").charAt(0).toUpperCase()}{person.profilePhotoUrl && <img src={`http://localhost:8080${person.profilePhotoUrl}`} alt="" />}</span>
+              <span><strong>{person.username}</strong><small>{person.fullName}</small></span>
+            </button>) : <p className="follow-list-empty">No {followListDialog.listType} yet.</p>}
+          </div>
+        </section>
+      </div>}
 
       <footer className="footer">
         POWERME · Built for the strength community
