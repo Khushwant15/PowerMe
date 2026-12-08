@@ -17,17 +17,23 @@ import com.powerme.powermebackend.repository.UserFollowRepository;
 import com.powerme.powermebackend.repository.UserRepository;
 import com.powerme.powermebackend.security.JwtService;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class UserService {
+
+    private static final long REGISTRATION_OTP_TTL_SECONDS = 300;
+    private static final long REGISTRATION_OTP_RESEND_SECONDS = 30;
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -38,7 +44,7 @@ public class UserService {
 
     private final ConcurrentHashMap<String, PendingRegistration> pendingRegistrations = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ResetOtp> pendingPasswordResets = new ConcurrentHashMap<>();
-    private final Random random = new Random();
+    private final SecureRandom secureRandom = new SecureRandom();
 
     public UserService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
@@ -57,53 +63,78 @@ public class UserService {
 
     // ========================= REGISTER =========================
 
-    public RegistrationOtpResponse register(RegisterRequest request) {
+    public synchronized RegistrationOtpResponse register(RegisterRequest request) {
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
 
-        if (userRepository.existsByEmail(email)) {
-            throw new ResourceAlreadyExistsException("Email already exists");
-        }
+        ensureContactDetailsAvailable(email, request.getPhoneNumber());
         if (userRepository.existsByUsername(request.getUsername())) {
-            throw new ResourceAlreadyExistsException("Username already exists");
-        }
-        if (userRepository.existsByPhoneNumber(request.getPhoneNumber())) {
-            throw new ResourceAlreadyExistsException("Phone number already exists");
+            throw new ResourceAlreadyExistsException("This username is already in use. Please choose a different username.");
         }
 
-        String emailOtp = String.format("%06d", random.nextInt(1_000_000));
+        Instant now = Instant.now();
+        PendingRegistration pending = pendingRegistrations.get(email);
+        if (pending != null && now.isBefore(pending.expiresAt)) {
+            ensureResendAllowed(pending.resendAvailableAt);
+            String emailOtp = createOtp();
+            otpDeliveryService.sendEmailOtp(email, emailOtp);
+            Instant sentAt = Instant.now();
+            pending.request = request;
+            pending.emailOtp = emailOtp;
+            pending.expiresAt = sentAt.plusSeconds(REGISTRATION_OTP_TTL_SECONDS);
+            pending.resendAvailableAt = sentAt.plusSeconds(REGISTRATION_OTP_RESEND_SECONDS);
+            return registrationOtpResponse("A new email verification code was sent", email, request.getPhoneNumber());
+        }
 
-        PendingRegistration pending = new PendingRegistration(
+        String emailOtp = createOtp();
+        otpDeliveryService.sendEmailOtp(email, emailOtp);
+        Instant sentAt = Instant.now();
+        pendingRegistrations.put(email, new PendingRegistration(
                 request,
                 email,
                 emailOtp,
-                Instant.now().plusSeconds(600)
-        );
-        pendingRegistrations.put(email, pending);
+                sentAt.plusSeconds(REGISTRATION_OTP_TTL_SECONDS),
+                sentAt.plusSeconds(REGISTRATION_OTP_RESEND_SECONDS)
+        ));
 
-        otpDeliveryService.sendEmailOtp(email, emailOtp);
-
-        return new RegistrationOtpResponse(
-                "Email verification code sent",
-                email,
-                request.getPhoneNumber(),
-                null,
-                null
-        );
+        return registrationOtpResponse("Email verification code sent", email, request.getPhoneNumber());
     }
 
-    public RegisterResponse verifyRegistration(VerifyRegistrationRequest request) {
+    public synchronized RegistrationOtpResponse resendRegistrationOtp(String requestedEmail) {
+        String email = requestedEmail.trim().toLowerCase(Locale.ROOT);
+        PendingRegistration pending = pendingRegistrations.get(email);
+        if (pending == null) {
+            throw new InvalidCredentialsException("Your verification session expired. Start registration again.");
+        }
+
+        ensureResendAllowed(pending.resendAvailableAt);
+        String emailOtp = createOtp();
+        otpDeliveryService.sendEmailOtp(email, emailOtp);
+        Instant sentAt = Instant.now();
+        pending.emailOtp = emailOtp;
+        pending.expiresAt = sentAt.plusSeconds(REGISTRATION_OTP_TTL_SECONDS);
+        pending.resendAvailableAt = sentAt.plusSeconds(REGISTRATION_OTP_RESEND_SECONDS);
+        return registrationOtpResponse("A new email verification code was sent", email, pending.request.getPhoneNumber());
+    }
+
+    public synchronized RegisterResponse verifyRegistration(VerifyRegistrationRequest request) {
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         PendingRegistration pending = pendingRegistrations.get(email);
 
-        if (pending == null || Instant.now().isAfter(pending.expiresAt)) {
-            pendingRegistrations.remove(email);
-            throw new InvalidCredentialsException("OTP session expired or not found");
+        if (pending == null) {
+            throw new InvalidCredentialsException("Your verification session expired. Start registration again.");
+        }
+        if (!Instant.now().isBefore(pending.expiresAt)) {
+            throw new InvalidCredentialsException("Your verification code expired. Request a new code.");
         }
 
         if (!pending.emailOtp.equals(request.getEmailOtp())) {
             throw new InvalidCredentialsException("Invalid email OTP");
         }
 
+        ensureContactDetailsAvailable(email, pending.request.getPhoneNumber());
+        if (userRepository.existsByUsername(pending.request.getUsername())) {
+            throw new ResourceAlreadyExistsException("This username is already in use. Please choose a different username.");
+        }
 
         User user = User.builder()
                 .fullName(pending.request.getFullName())
@@ -124,6 +155,55 @@ public class UserService {
                 .email(savedUser.getEmail())
                 .message("User registered and verified successfully")
                 .build();
+    }
+
+    private String createOtp() {
+        return String.format("%06d", secureRandom.nextInt(1_000_000));
+    }
+
+    private RegistrationOtpResponse registrationOtpResponse(String message, String email, String phoneNumber) {
+        return new RegistrationOtpResponse(
+                message,
+                email,
+                phoneNumber,
+                null,
+                null,
+                (int) REGISTRATION_OTP_TTL_SECONDS,
+                (int) REGISTRATION_OTP_RESEND_SECONDS
+        );
+    }
+
+    private void ensureResendAllowed(Instant resendAvailableAt) {
+        Instant now = Instant.now();
+        if (now.isBefore(resendAvailableAt)) {
+            long secondsRemaining = Math.max(1, Duration.between(now, resendAvailableAt).toSeconds() + 1);
+            throw new ResponseStatusException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "Please wait " + secondsRemaining + " seconds before requesting another verification code.");
+        }
+    }
+
+    private void ensureContactDetailsAvailable(String email, String phoneNumber) {
+        boolean emailInUse = userRepository.existsByEmailIgnoreCase(email);
+        String normalizedPhone = normalizePhoneNumber(phoneNumber);
+        boolean phoneInUse = userRepository.existsByNormalizedPhoneNumber(normalizedPhone);
+
+        if (emailInUse && phoneInUse) {
+            throw new ResourceAlreadyExistsException(
+                    "This email address and phone number are already linked to profiles. Please use a different email address and phone number.");
+        }
+        if (emailInUse) {
+            throw new ResourceAlreadyExistsException(
+                    "This email address is already linked to a profile. Please use a different email address.");
+        }
+        if (phoneInUse) {
+            throw new ResourceAlreadyExistsException(
+                    "This phone number is already linked to a profile. Please use a different phone number.");
+        }
+    }
+
+    private static String normalizePhoneNumber(String phoneNumber) {
+        return phoneNumber == null ? "" : phoneNumber.replaceAll("[^0-9]", "");
     }
 
     public ProfileResponse getProfile(String email) {
@@ -198,7 +278,7 @@ public class UserService {
             throw new InvalidCredentialsException("No account found with that email");
         }
 
-        String otp = String.format("%06d", random.nextInt(1_000_000));
+        String otp = createOtp();
         pendingPasswordResets.put(email, new ResetOtp(otp, Instant.now().plusSeconds(600)));
         otpDeliveryService.sendEmailOtp(email, otp);
     }
@@ -276,17 +356,19 @@ public class UserService {
     }
 
     private static class PendingRegistration {
-        private final RegisterRequest request;
+        private RegisterRequest request;
         private final String email;
-        private final String emailOtp;
-        private final Instant expiresAt;
+        private String emailOtp;
+        private Instant expiresAt;
+        private Instant resendAvailableAt;
 
         private PendingRegistration(RegisterRequest request, String email,
-                                    String emailOtp, Instant expiresAt) {
+                                    String emailOtp, Instant expiresAt, Instant resendAvailableAt) {
             this.request = request;
             this.email = email;
             this.emailOtp = emailOtp;
             this.expiresAt = expiresAt;
+            this.resendAvailableAt = resendAvailableAt;
         }
     }
 }

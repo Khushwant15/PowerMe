@@ -11,4 +11,6 @@ public class RegistrationOtpResponse {
     private String phoneNumber;
     private String demoEmailOtp;
     private String demoPhoneOtp;
+    private int expiresInSeconds;
+    private int resendAfterSeconds;
 }

@@ -18,6 +18,8 @@ public class DatabaseMigration implements CommandLineRunner {
         jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_number varchar(255)");
         jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS date_of_birth date");
         jdbcTemplate.execute("CREATE UNIQUE INDEX IF NOT EXISTS uk_users_phone_number ON users(phone_number) WHERE phone_number IS NOT NULL");
+        jdbcTemplate.execute("CREATE UNIQUE INDEX IF NOT EXISTS uk_users_email_lower ON users (lower(email))");
+        jdbcTemplate.execute("CREATE UNIQUE INDEX IF NOT EXISTS uk_users_phone_digits ON users ((regexp_replace(phone_number, '[^0-9]', '', 'g'))) WHERE phone_number IS NOT NULL AND regexp_replace(phone_number, '[^0-9]', '', 'g') <> ''");
         jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_photo bytea");
         jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_photo_type varchar(255)");
         jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS bio text");

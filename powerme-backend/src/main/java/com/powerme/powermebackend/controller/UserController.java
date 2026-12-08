@@ -6,6 +6,7 @@ import com.powerme.powermebackend.dto.RegisterRequest;
 import com.powerme.powermebackend.dto.RegisterResponse;
 import com.powerme.powermebackend.dto.RegistrationOtpResponse;
 import com.powerme.powermebackend.dto.VerifyRegistrationRequest;
+import com.powerme.powermebackend.dto.ResendRegistrationOtpRequest;
 import com.powerme.powermebackend.dto.ForgotPasswordRequest;
 import com.powerme.powermebackend.dto.ResetPasswordRequest;
 import com.powerme.powermebackend.service.UserService;
@@ -46,6 +47,12 @@ public class UserController {
 
         RegisterResponse response = userService.verifyRegistration(request);
         return new ResponseEntity<>(response, HttpStatus.CREATED);
+    }
+
+    @PostMapping("/register/resend")
+    public ResponseEntity<RegistrationOtpResponse> resendRegistrationOtp(
+            @Valid @RequestBody ResendRegistrationOtpRequest request) {
+        return ResponseEntity.ok(userService.resendRegistrationOtp(request.getEmail()));
     }
 
     @PostMapping("/forgot-password")

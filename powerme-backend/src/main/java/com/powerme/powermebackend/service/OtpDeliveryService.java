@@ -27,7 +27,7 @@ public class OtpDeliveryService {
         message.setTo(email);
         message.setSubject("PowerMe account verification code");
         message.setText("Your PowerMe email verification code is: " + otp
-                + "\n\nThis code expires in 10 minutes.");
+                + "\n\nThis code expires in 5 minutes.");
         try {
             mailSender.send(message);
         } catch (org.springframework.mail.MailAuthenticationException ex) {

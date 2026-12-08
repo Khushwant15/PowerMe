@@ -31,6 +31,9 @@ function App() {
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [emailOtp, setEmailOtp] = useState("");
   const [registrationPending, setRegistrationPending] = useState(false);
+  const [otpExpiresSeconds, setOtpExpiresSeconds] = useState(0);
+  const [otpResendSeconds, setOtpResendSeconds] = useState(0);
+  const [otpResending, setOtpResending] = useState(false);
   const [authMode, setAuthMode] = useState("login");
   const [resetMode, setResetMode] = useState(false);
   const [resetStep, setResetStep] = useState("email");
@@ -73,6 +76,15 @@ function App() {
   const [followListLoading, setFollowListLoading] = useState(false);
   const [profilePosts, setProfilePosts] = useState([]);
   const [commentPost, setCommentPost] = useState(null);
+  const [messagesPanelOpen, setMessagesPanelOpen] = useState(false);
+  const [messageConversations, setMessageConversations] = useState([]);
+  const [activeConversation, setActiveConversation] = useState(null);
+  const [conversationMessages, setConversationMessages] = useState([]);
+  const [directMessageDraft, setDirectMessageDraft] = useState("");
+  const [messageConversationsLoading, setMessageConversationsLoading] = useState(false);
+  const [conversationLoading, setConversationLoading] = useState(false);
+  const [messageSending, setMessageSending] = useState(false);
+  const [directMessageError, setDirectMessageError] = useState("");
   const [coursesPanelOpen, setCoursesPanelOpen] = useState(false);
   const [selectedCourses, setSelectedCourses] = useState(() => {
     try { return JSON.parse(localStorage.getItem("powermeCourses") || "[]"); }
@@ -85,6 +97,15 @@ function App() {
   const [deletingPosts, setDeletingPosts] = useState([]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    if (!registrationPending) return undefined;
+    const timer = window.setInterval(() => {
+      setOtpExpiresSeconds((remaining) => Math.max(0, remaining - 1));
+      setOtpResendSeconds((remaining) => Math.max(0, remaining - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [registrationPending]);
 
   const loadPosts = useCallback(async () => {
     try {
@@ -253,6 +274,97 @@ function App() {
       localStorage.setItem("powermeProfileSearchHistory", JSON.stringify(next));
       return next;
     });
+  }
+
+  async function loadMessageConversations() {
+    if (!token) return;
+    setMessageConversationsLoading(true);
+    setDirectMessageError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/messages/conversations`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json().catch(() => []);
+      if (!response.ok) throw new Error(data.message || data.detail || "Could not load your messages.");
+      setMessageConversations(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setDirectMessageError(err.message || "Could not load your messages.");
+    } finally {
+      setMessageConversationsLoading(false);
+    }
+  }
+
+  async function loadConversationMessages(userId) {
+    if (!token || !userId) return;
+    setConversationLoading(true);
+    setDirectMessageError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/messages/with/${userId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json().catch(() => []);
+      if (!response.ok) throw new Error(data.message || data.detail || "Could not load this conversation.");
+      setConversationMessages(Array.isArray(data) ? data : []);
+      setMessageConversations((current) => current.map((conversation) => (
+        conversation.userId === userId ? { ...conversation, unreadCount: 0 } : conversation
+      )));
+    } catch (err) {
+      setDirectMessageError(err.message || "Could not load this conversation.");
+    } finally {
+      setConversationLoading(false);
+    }
+  }
+
+  function openMessagesPanel() {
+    setMessagesPanelOpen(true);
+    setActiveConversation(null);
+    setConversationMessages([]);
+    setDirectMessageDraft("");
+    loadMessageConversations();
+  }
+
+  function openDirectConversation(participant) {
+    if (!token || !participant?.id) return;
+    const userId = participant.id;
+    setMessagesPanelOpen(true);
+    setActiveConversation({
+      userId,
+      username: participant.username || "PowerMe member",
+      fullName: participant.fullName || "",
+      profilePhotoUrl: participant.profilePhotoUrl || null,
+    });
+    setConversationMessages([]);
+    setDirectMessageDraft("");
+    loadMessageConversations();
+    loadConversationMessages(userId);
+  }
+
+  async function handleSendDirectMessage(event) {
+    event.preventDefault();
+    const content = directMessageDraft.trim();
+    if (!content || !activeConversation || messageSending) return;
+
+    setMessageSending(true);
+    setDirectMessageError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/messages/with/${activeConversation.userId}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ content }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || data.detail || "Could not send this message.");
+      setConversationMessages((current) => [...current, data]);
+      setDirectMessageDraft("");
+      loadMessageConversations();
+    } catch (err) {
+      setDirectMessageError(err.message || "Could not send this message.");
+    } finally {
+      setMessageSending(false);
+    }
   }
 
   function toggleCourse(courseId) {
@@ -444,11 +556,13 @@ function App() {
 
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data.message || data.error || "Registration failed.");
+        throw new Error(data.message || data.detail || data.error || "Registration failed.");
       }
 
       setRegistrationPending(true);
       setEmailOtp("");
+      setOtpExpiresSeconds(Number(data.expiresInSeconds) || 300);
+      setOtpResendSeconds(Number(data.resendAfterSeconds) || 30);
       setMessage(
         data.message || "Verification codes sent to your email and phone number."
       );
@@ -456,6 +570,40 @@ function App() {
       setError(err.message);
     } finally {
       setLoginLoading(false);
+    }
+  }
+
+  async function handleResendRegistrationOtp() {
+    if (otpResendSeconds > 0 || otpResending) return;
+    setOtpResending(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/register/resend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const retrySeconds = Number(data.detail?.match(/\d+/)?.[0]);
+        if (response.status === 429) setOtpResendSeconds(retrySeconds || 30);
+        if (response.status === 401 || response.status === 410) {
+          setRegistrationPending(false);
+          setOtpExpiresSeconds(0);
+          setOtpResendSeconds(0);
+        }
+        throw new Error(data.message || data.detail || data.error || "Could not resend the verification code.");
+      }
+      setEmailOtp("");
+      setOtpExpiresSeconds(Number(data.expiresInSeconds) || 300);
+      setOtpResendSeconds(Number(data.resendAfterSeconds) || 30);
+      setMessage(data.message || "A new verification code was sent.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setOtpResending(false);
     }
   }
 
@@ -474,15 +622,25 @@ function App() {
 
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data.message || data.error || "Verification failed.");
+        const verificationError = new Error(data.message || data.error || "Verification failed.");
+        verificationError.status = response.status;
+        throw verificationError;
       }
 
       setPassword("");
       setRegistrationPending(false);
+      setOtpExpiresSeconds(0);
+      setOtpResendSeconds(0);
       setAuthMode("login");
       setIdentifier(email);
       setMessage("Account created and verified successfully. You can now log in.");
     } catch (err) {
+      if (err.status === 409) {
+        setRegistrationPending(false);
+        setEmailOtp("");
+        setOtpExpiresSeconds(0);
+        setOtpResendSeconds(0);
+      }
       setError(err.message);
     } finally {
       setLoginLoading(false);
@@ -563,6 +721,12 @@ function App() {
     sessionStorage.removeItem("powermeToken");
     setToken("");
     setProfileMenuOpen(false);
+    setMessagesPanelOpen(false);
+    setMessageConversations([]);
+    setActiveConversation(null);
+    setConversationMessages([]);
+    setDirectMessageDraft("");
+    setDirectMessageError("");
     
     setProfilePageOpen(false);
     setMessage("You have logged out.");
@@ -873,7 +1037,10 @@ function App() {
                     <button type="button" className="profile-stat-button" onClick={() => openFollowList(viewedProfile.id, "following")}><strong>{viewedProfile.followingCount}</strong> following</button>
                   </div>
                   <div className="instagram-profile-bio"><strong>{viewedProfile.fullName}</strong><span>{viewedProfile.bio || "PowerMe lifter"}</span></div>
-                  {token && <button type="button" className={`follow-profile-button ${viewedProfile.following ? "is-following" : ""}`} onClick={toggleFollowProfile} disabled={followUpdating}>{viewedProfile.following ? "Unfollow" : "Follow"}</button>}
+                  {token && <div className="public-profile-actions">
+                    <button type="button" className={`follow-profile-button ${viewedProfile.following ? "is-following" : ""}`} onClick={toggleFollowProfile} disabled={followUpdating}>{viewedProfile.following ? "Unfollow" : "Follow"}</button>
+                    <button type="button" className="profile-message-button" onClick={() => openDirectConversation(viewedProfile)}>Send message</button>
+                  </div>}
                 </div>
               </div>
             </div>
@@ -951,17 +1118,6 @@ function App() {
               <div className="instagram-profile-actions">
                 <button type="button" onClick={() => setProfileEditMode((editing) => !editing)}>
                   {profileEditMode ? "Cancel editing" : "Edit profile"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProfilePageOpen(false);
-                    setProfileEditMode(false);
-                    window.location.hash = "";
-                    setTimeout(() => document.querySelector(".feed-section")?.scrollIntoView({ behavior: "smooth" }), 50);
-                  }}
-                >
-                  View archive
                 </button>
               </div>
 
@@ -1155,9 +1311,9 @@ function App() {
                 )
               ) : (
                 <>
-                  <div className="section-heading">
-                    <h2>Create a PowerMe account</h2>
-                    <p>Register, then use your email and password to log in.</p>
+                  <div className={`section-heading${registrationPending ? " verification-heading" : ""}`}>
+                    <h2>{registrationPending ? "Verify your email" : "Create a PowerMe account"}</h2>
+                    <p>{registrationPending ? `Enter the 6-digit code sent to ${email}.` : "Register, then use your email and password to log in."}</p>
                   </div>
 
                   {!registrationPending ? (
@@ -1174,9 +1330,20 @@ function App() {
                     </form>
                   ) : (
                     <form className="login-form" onSubmit={handleVerifyRegistration}>
-                      <label>Email OTP<input type="text" value={emailOtp} onChange={(event) => setEmailOtp(event.target.value)} placeholder="6-digit email OTP" maxLength={6} pattern="[0-9]{6}" required /></label>
-                      <button className="primary-button" type="submit" disabled={loginLoading}>
-                        {loginLoading ? "Verifying..." : "Verify and create account"}
+                      <div className="otp-entry-group">
+                        <label htmlFor="registration-email-otp">Email OTP</label>
+                        <div className="otp-input-shell">
+                          <input id="registration-email-otp" className="otp-code-input" type="text" value={emailOtp} onChange={(event) => setEmailOtp(event.target.value)} placeholder="6-digit email OTP" maxLength={6} pattern="[0-9]{6}" required />
+                          <button type="button" className="otp-inline-resend" onClick={handleResendRegistrationOtp} disabled={otpResending || otpResendSeconds > 0}>
+                            {otpResending ? "Sending..." : otpResendSeconds > 0 ? `Resend in ${otpResendSeconds}s` : "Resend code"}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="registration-otp-status">
+                        <span>{otpExpiresSeconds > 0 ? `Code expires in ${Math.floor(otpExpiresSeconds / 60)}:${String(otpExpiresSeconds % 60).padStart(2, "0")}` : "Code expired. Request a new one."}</span>
+                      </div>
+                      <button className="primary-button" type="submit" disabled={loginLoading || otpExpiresSeconds <= 0}>
+                        {loginLoading ? "Verifying..." : "Verify OTP"}
                       </button>
                     </form>
                   )}
@@ -1310,9 +1477,14 @@ function App() {
                 </>
         )}
       </main>
-      {token && <button type="button" className="side-courses-button" onClick={() => setCoursesPanelOpen(true)} aria-label="Open courses">
-        <span aria-hidden="true">◎</span><span>Courses</span>
-      </button>}
+      {token && <div className="side-action-stack">
+        <button type="button" className="side-messages-button" onClick={openMessagesPanel} aria-label="Open messages">
+          <span aria-hidden="true">✉</span><span>Messages</span>
+        </button>
+        <button type="button" className="side-courses-button" onClick={() => setCoursesPanelOpen(true)} aria-label="Open courses">
+          <span aria-hidden="true">◎</span><span>Courses</span>
+        </button>
+      </div>}
 
       {token && coursesPanelOpen && <div className="courses-dialog-backdrop" role="dialog" aria-modal="true" aria-label="Courses" onMouseDown={(event) => { if (event.target === event.currentTarget) setCoursesPanelOpen(false); }}>
         <section className="courses-dialog">
@@ -1327,6 +1499,48 @@ function App() {
                 <span className="course-category-action">{selected ? "Selected" : "Select"}</span>
               </button>;
             })}
+          </div>
+        </section>
+      </div>}
+
+      {token && messagesPanelOpen && <div className="messages-dialog-backdrop" role="dialog" aria-modal="true" aria-label="Messages" onMouseDown={(event) => { if (event.target === event.currentTarget) setMessagesPanelOpen(false); }}>
+        <section className="messages-dialog">
+          <header className="messages-dialog-header">
+            {activeConversation ? <button type="button" className="messages-back-button" onClick={() => { setActiveConversation(null); setConversationMessages([]); loadMessageConversations(); }} aria-label="Back to conversations">←</button> : <span className="messages-header-spacer" />}
+            <div className="messages-header-title">
+              <h2>{activeConversation?.username || "Messages"}</h2>
+              {activeConversation?.fullName && <small>{activeConversation.fullName}</small>}
+            </div>
+            <button type="button" onClick={() => setMessagesPanelOpen(false)} aria-label="Close messages">×</button>
+          </header>
+          <div className={`messages-layout ${activeConversation ? "conversation-open" : ""}`}>
+            <aside className="message-inbox" aria-label="Conversations">
+              {messageConversationsLoading ? <p className="messages-placeholder">Loading conversations…</p> : messageConversations.length ? messageConversations.map((conversation) => (
+                <button key={conversation.userId} type="button" className={`message-conversation-item ${activeConversation?.userId === conversation.userId ? "is-active" : ""}`} onClick={() => openDirectConversation({ id: conversation.userId, username: conversation.username, fullName: conversation.fullName, profilePhotoUrl: conversation.profilePhotoUrl })}>
+                  <span className="message-avatar">{conversation.profilePhotoUrl ? <img src={`http://localhost:8080${conversation.profilePhotoUrl}`} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : (conversation.username || "P").charAt(0).toUpperCase()}</span>
+                  <span className="message-conversation-copy"><strong>{conversation.username}</strong><small>{conversation.latestMessage}</small></span>
+                  {conversation.unreadCount > 0 && <span className="message-unread-count">{conversation.unreadCount}</span>}
+                </button>
+              )) : <p className="messages-placeholder">{directMessageError || "No conversations yet. Open a profile and send a message to start one."}</p>}
+            </aside>
+            <section className="message-thread" aria-label="Conversation">
+              {!activeConversation ? <div className="message-thread-empty"><span aria-hidden="true">✉</span><strong>Your messages</strong><p>Choose a conversation or send a message from someone’s profile.</p>{directMessageError && <p className="messages-error">{directMessageError}</p>}</div> : <>
+                <div className="message-thread-list">
+                  {directMessageError && <p className="messages-error">{directMessageError}</p>}
+                  {conversationLoading ? <p className="messages-placeholder">Loading messages…</p> : conversationMessages.length ? conversationMessages.map((directMessage) => {
+                    const isMine = directMessage.senderId === profile?.id || directMessage.senderUsername === profile?.username;
+                    return <article key={directMessage.id} className={`chat-message ${isMine ? "is-mine" : "is-theirs"}`}>
+                      <p>{directMessage.content}</p>
+                      <time>{new Date(directMessage.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
+                    </article>;
+                  }) : <p className="messages-placeholder">Start the conversation with {activeConversation.username}.</p>}
+                </div>
+                <form className="message-compose" onSubmit={handleSendDirectMessage}>
+                  <textarea value={directMessageDraft} onChange={(event) => setDirectMessageDraft(event.target.value)} placeholder="Write a message…" maxLength={2000} rows={1} required aria-label="Write a message" />
+                  <button type="submit" disabled={messageSending || !directMessageDraft.trim()}>{messageSending ? "Sending…" : "Send"}</button>
+                </form>
+              </>}
+            </section>
           </div>
         </section>
       </div>}
