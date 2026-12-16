@@ -8,5 +8,8 @@ public record StoryResponse(
         LocalDateTime createdAt,
         LocalDateTime expiresAt,
         String imageUrl,
-        String profilePhotoUrl
+        String profilePhotoUrl,
+        boolean owned,
+        long viewCount,
+        boolean viewed
 ) {}

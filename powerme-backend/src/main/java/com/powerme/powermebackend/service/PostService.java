@@ -97,6 +97,39 @@ public class PostService {
     }
 
     @Transactional
+    public PostResponse createPostWithVideo(
+            String content,
+            byte[] videoData,
+            String videoType,
+            String email) {
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        Post post = new Post();
+        post.setContent(content == null ? "" : content.trim());
+        post.setCreatedAt(LocalDateTime.now());
+        post.setUser(user);
+        post.setVideoData(videoData);
+        post.setVideoType(videoType);
+
+        Post savedPost = postRepository.save(post);
+        PostResponse response = new PostResponse(
+                savedPost.getId(),
+                savedPost.getContent(),
+                savedPost.getCreatedAt(),
+                user.getUsername(),
+                0L,
+                false,
+                null,
+                true
+        );
+        response.setVideoUrl("/api/posts/" + savedPost.getId() + "/video");
+        response.setProfilePhotoUrl(profilePhotoUrl(user));
+        return response;
+    }
+
+    @Transactional
     public void deletePost(Long postId, String email) {
         Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new RuntimeException("Post not found"));
@@ -124,7 +157,7 @@ public class PostService {
 
         final User loggedInUser = currentUser;
 
-        return postRepository.findAll()
+        return postRepository.findAllForFeed()
                 .stream()
                 .map(post -> {
                     long likeCount =
@@ -137,22 +170,28 @@ public class PostService {
                                     loggedInUser.getId()
                             );
 
-                    String imageUrl = post.getImageData() == null
+                    String imageUrl = !Boolean.TRUE.equals(post.getHasImage())
                             ? null
                             : "/api/posts/" + post.getId() + "/image";
+                    String videoUrl = !Boolean.TRUE.equals(post.getHasVideo())
+                            ? null
+                            : "/api/posts/" + post.getId() + "/video";
 
                     PostResponse response = new PostResponse(
                             post.getId(),
                             post.getContent(),
                             post.getCreatedAt(),
-                            post.getUser().getUsername(),
+                            post.getUsername(),
                             likeCount,
                             liked,
                             imageUrl,
                             loggedInUser != null
-                                    && post.getUser().getId().equals(loggedInUser.getId())
+                                    && post.getUserId().equals(loggedInUser.getId())
                     );
-                    response.setProfilePhotoUrl(profilePhotoUrl(post.getUser()));
+                    response.setVideoUrl(videoUrl);
+                    response.setProfilePhotoUrl(Boolean.TRUE.equals(post.getHasProfilePhoto())
+                            ? "/api/users/" + post.getUserId() + "/profile-photo"
+                            : null);
                     return response;
                 })
                 .toList();

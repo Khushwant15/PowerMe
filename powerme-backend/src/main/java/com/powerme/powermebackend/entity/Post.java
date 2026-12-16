@@ -24,6 +24,12 @@ public class Post {
     @Column(name = "image_type")
     private String imageType;
 
+    @Column(name = "video_data", columnDefinition = "bytea")
+    private byte[] videoData;
+
+    @Column(name = "video_type")
+    private String videoType;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
@@ -79,5 +85,21 @@ public class Post {
 
     public void setImageType(String imageType) {
         this.imageType = imageType;
+    }
+
+    public byte[] getVideoData() {
+        return videoData;
+    }
+
+    public void setVideoData(byte[] videoData) {
+        this.videoData = videoData;
+    }
+
+    public String getVideoType() {
+        return videoType;
+    }
+
+    public void setVideoType(String videoType) {
+        this.videoType = videoType;
     }
 }

@@ -3,6 +3,10 @@ import { useCallback, useEffect, useState } from "react";
 import "./App.css";
 
 const API_BASE_URL = "http://localhost:8080/api";
+const MAX_POST_VIDEO_BYTES = 50 * 1024 * 1024;
+const MAX_POST_VIDEO_DURATION_SECONDS = 20;
+const isSupportedPostVideoSize = (width, height) =>
+  width === 1080 && (height === 1920 || height === 1350);
 const COURSE_CATEGORIES = [
   { id: "powerlifting", name: "Powerlifting", description: "Strength training and lifting technique." },
   { id: "weight-loss", name: "Weight loss", description: "Training plans focused on weight loss." },
@@ -18,6 +22,12 @@ function App() {
     catch { return []; }
   });
   const [storyUploading, setStoryUploading] = useState(false);
+  const [storyMenuOpen, setStoryMenuOpen] = useState(false);
+  const [deletingStories, setDeletingStories] = useState([]);
+  const [storyViewersOpen, setStoryViewersOpen] = useState(false);
+  const [storyViewers, setStoryViewers] = useState([]);
+  const [storyViewersLoading, setStoryViewersLoading] = useState(false);
+  const [storyViewersError, setStoryViewersError] = useState("");
   const [token, setToken] = useState(
     () => sessionStorage.getItem("powermeToken") || ""
   );
@@ -43,6 +53,10 @@ function App() {
   const [content, setContent] = useState("");
   const [photo, setPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState("");
+  const [videoFile, setVideoFile] = useState(null);
+  const [videoPreview, setVideoPreview] = useState("");
+  const [videoDurationSeconds, setVideoDurationSeconds] = useState(null);
+  const [videoDimensions, setVideoDimensions] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [loginLoading, setLoginLoading] = useState(false);
@@ -75,6 +89,7 @@ function App() {
   const [followListUsers, setFollowListUsers] = useState([]);
   const [followListLoading, setFollowListLoading] = useState(false);
   const [profilePosts, setProfilePosts] = useState([]);
+  const [selectedProfilePostId, setSelectedProfilePostId] = useState(null);
   const [commentPost, setCommentPost] = useState(null);
   const [messagesPanelOpen, setMessagesPanelOpen] = useState(false);
   const [messageConversations, setMessageConversations] = useState([]);
@@ -93,6 +108,7 @@ function App() {
   const [profilePageOpen, setProfilePageOpen] = useState(() => window.location.hash === "#profile");
   const [profileEditMode, setProfileEditMode] = useState(false);
   const [postModalOpen, setPostModalOpen] = useState(false);
+  const [composerMode, setComposerMode] = useState("choose");
   const [postMenuId, setPostMenuId] = useState(null);
   const [deletingPosts, setDeletingPosts] = useState([]);
   const [error, setError] = useState("");
@@ -149,14 +165,131 @@ function App() {
 
   const loadStories = useCallback(async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/stories`);
+      const response = await fetch(`${API_BASE_URL}/stories`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!response.ok) return;
       const data = await response.json();
       setStories(Array.isArray(data) ? data : []);
     } catch {
       setStories([]);
     }
-  }, []);
+  }, [token]);
+
+  function isStoryOwned(story) {
+    return Boolean(story && (story.owned || (profile?.username && story.username === profile.username)));
+  }
+
+  function closeStoryViewer() {
+    setStoryViewer(null);
+    setStoryMenuOpen(false);
+    setStoryViewersOpen(false);
+    setStoryViewers([]);
+    setStoryViewersError("");
+  }
+
+  async function recordStoryView(story) {
+    if (!token || !story || isStoryOwned(story)) return;
+    try {
+      const response = await fetch(`${API_BASE_URL}/stories/${story.id}/view`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.ok) {
+        setStories((current) =>
+          current.map((item) => (item.id === story.id ? { ...item, viewed: true } : item))
+        );
+      }
+    } catch {
+      // Non-blocking view tracking.
+    }
+  }
+
+  function openStoryViewer(story) {
+    if (!story) return;
+    setStoryMenuOpen(false);
+    setStoryViewersOpen(false);
+    setStoryViewers([]);
+    setStoryViewersError("");
+    markStorySeen(story.id);
+    setStoryViewer(story);
+    recordStoryView(story);
+  }
+
+  async function openStoryViewers(storyId) {
+    if (!token || !storyId) return;
+    setStoryMenuOpen(false);
+    setStoryViewersOpen(true);
+    setStoryViewersLoading(true);
+    setStoryViewersError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/stories/${storyId}/views`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.detail || data.message || "Unable to load story viewers.");
+      }
+      const data = await response.json();
+      const viewers = Array.isArray(data) ? data : [];
+      setStoryViewers(viewers);
+      setStories((current) =>
+        current.map((item) => (item.id === storyId ? { ...item, viewCount: viewers.length } : item))
+      );
+      setStoryViewer((current) =>
+        current && current.id === storyId ? { ...current, viewCount: viewers.length } : current
+      );
+    } catch (err) {
+      setStoryViewers([]);
+      setStoryViewersError(err.message);
+    } finally {
+      setStoryViewersLoading(false);
+    }
+  }
+
+  async function handleDeleteStory(storyId) {
+    if (!token || deletingStories.includes(storyId)) return;
+    setDeletingStories((current) => [...current, storyId]);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/stories/${storyId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.detail || data.message || "Could not delete story.");
+      }
+
+      const deletedAuthor = storyViewer?.username;
+      const remainingStories = stories.filter((item) => item.id !== storyId);
+      setStories(remainingStories);
+      setSeenStoryIds((current) => {
+        const next = current.filter((id) => id !== storyId);
+        localStorage.setItem("powermeSeenStoryIds", JSON.stringify(next));
+        return next;
+      });
+      setStoryMenuOpen(false);
+      setStoryViewersOpen(false);
+      setStoryViewers([]);
+      setStoryViewersError("");
+
+      const nextAuthorStory = deletedAuthor
+        ? remainingStories.find((item) => item.username === deletedAuthor)
+        : null;
+      if (nextAuthorStory) {
+        setStoryViewer(nextAuthorStory);
+      } else {
+        setStoryViewer(null);
+      }
+      setMessage("Story deleted successfully.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDeletingStories((current) => current.filter((id) => id !== storyId));
+    }
+  }
 
   function markStorySeen(storyId) {
     const selectedStory = stories.find((story) => story.id === storyId);
@@ -709,6 +842,7 @@ function App() {
 
       setPosts((current) => current.filter((post) => post.id !== postId));
       setPostMenuId(null);
+      setSelectedProfilePostId((current) => (current === postId ? null : current));
       setMessage("Post deleted successfully.");
     } catch (err) {
       setError(err.message);
@@ -729,8 +863,36 @@ function App() {
     setDirectMessageError("");
     
     setProfilePageOpen(false);
+    setSelectedProfilePostId(null);
+    closeStoryViewer();
     setMessage("You have logged out.");
     setError("");
+  }
+
+  function clearPostComposerDraft() {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    if (videoPreview) URL.revokeObjectURL(videoPreview);
+    setContent("");
+    setPhoto(null);
+    setPhotoPreview("");
+    setVideoFile(null);
+    setVideoPreview("");
+    setVideoDurationSeconds(null);
+    setVideoDimensions(null);
+  }
+
+  function openPostComposer() {
+    clearPostComposerDraft();
+    setComposerMode("choose");
+    setPostModalOpen(true);
+    setError("");
+    setMessage("");
+  }
+
+  function closePostComposer() {
+    clearPostComposerDraft();
+    setComposerMode("choose");
+    setPostModalOpen(false);
   }
 
   async function handleCreatePost(event) {
@@ -778,11 +940,69 @@ function App() {
         throw new Error(data.message || data.error || "Could not publish post.");
       }
 
-      setContent("");
-      setPhoto(null);
-      setPhotoPreview("");
-      setPostModalOpen(false);
+      closePostComposer();
       setMessage("Post published successfully.");
+      await loadPosts();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  async function handleCreateVideo(event) {
+    event.preventDefault();
+
+    if (!token) {
+      setError("Please log in before publishing a video.");
+      return;
+    }
+    if (!videoFile) {
+      setError("Select an MP4 video before publishing.");
+      return;
+    }
+    if (videoFile.size > MAX_POST_VIDEO_BYTES) {
+      setError("Video must be 50 MB or smaller.");
+      return;
+    }
+    if (!Number.isFinite(videoDurationSeconds)) {
+      setError("Wait for the video duration to load, then try again.");
+      return;
+    }
+    if (videoDurationSeconds > MAX_POST_VIDEO_DURATION_SECONDS) {
+      setError("Videos must be 20 seconds or shorter.");
+      return;
+    }
+    if (!videoDimensions || !isSupportedPostVideoSize(videoDimensions.width, videoDimensions.height)) {
+      setError("Video dimensions must be 1080x1920 or 1080x1350 pixels.");
+      return;
+    }
+
+    setPublishing(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const formData = new FormData();
+      formData.append("content", content.trim());
+      formData.append("video", videoFile);
+
+      const response = await fetch(`${API_BASE_URL}/posts/with-video`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (response.status === 401 || response.status === 403) {
+        throw new Error("Your session may have expired. Please log in again.");
+      }
+      if (!response.ok) {
+        throw new Error(data.message || data.error || "Could not publish video.");
+      }
+
+      closePostComposer();
+      setMessage("Video published successfully.");
       await loadPosts();
     } catch (err) {
       setError(err.message);
@@ -1044,7 +1264,25 @@ function App() {
                 </div>
               </div>
             </div>
-            <div className="public-profile-posts">{profilePosts.length ? profilePosts.map((post) => <article key={post.id} className="public-profile-post"><p>{post.content}</p>{post.imageUrl && <img src={`http://localhost:8080${post.imageUrl}`} alt={`Post by ${post.username}`} />}</article>) : <p className="profile-empty-posts">No posts yet</p>}</div>
+            <div className="public-profile-posts">
+              {profilePosts.length ? profilePosts.map((post) => (
+                <button
+                  key={post.id}
+                  type="button"
+                  className="public-profile-post"
+                  onClick={() => setSelectedProfilePostId(post.id)}
+                  aria-label={`View post by ${post.username}`}
+                >
+                  {post.imageUrl ? (
+                    <img src={`http://localhost:8080${post.imageUrl}`} alt={post.content || `Post by ${post.username}`} />
+                  ) : post.videoUrl ? (
+                    <video src={`http://localhost:8080${post.videoUrl}`} muted preload="metadata" playsInline aria-label={`Video post by ${post.username}`} />
+                  ) : (
+                    <p>{post.content}</p>
+                  )}
+                </button>
+              )) : <p className="profile-empty-posts">No posts yet</p>}
+            </div>
           </section>
         ) : profilePageOpen && profile ? (
           <section className="profile-page">
@@ -1096,7 +1334,7 @@ function App() {
                   </div>
 
                   <div className="instagram-profile-stats">
-                    <span><strong>{Number(profile.postCount || 0)}</strong> posts</span>
+                    <span><strong>{loading ? Number(profile.postCount || 0) : posts.filter((post) => post.owned || post.username === profile.username).length}</strong> posts</span>
                     <button type="button" className="profile-stat-button" onClick={() => openFollowList(profile.id, "followers")}><strong>{Number(profile.followersCount || 0)}</strong> followers</button>
                     <button type="button" className="profile-stat-button" onClick={() => openFollowList(profile.id, "following")}><strong>{Number(profile.followingCount || 0)}</strong> following</button>
                   </div>
@@ -1176,6 +1414,53 @@ function App() {
                 </form>
               )}
             </div>
+
+            <div className="own-profile-posts-section">
+              <div className="own-profile-posts-header">
+                <h2>Posts</h2>
+                <span>{posts.filter((post) => post.owned || post.username === profile.username).length}</span>
+              </div>
+              {loading ? (
+                <p className="profile-empty-posts">Loading posts…</p>
+              ) : (
+                <div className="public-profile-posts">
+                  {(() => {
+                    const ownPosts = posts.filter(
+                      (post) => post.owned || post.username === profile.username
+                    );
+                    if (!ownPosts.length) {
+                      return <p className="profile-empty-posts">You haven&apos;t published any posts yet.</p>;
+                    }
+                    return ownPosts.map((post) => (
+                      <button
+                        key={post.id}
+                        type="button"
+                        className="public-profile-post"
+                        onClick={() => setSelectedProfilePostId(post.id)}
+                        aria-label={`View your post${post.content ? `: ${post.content}` : ""}`}
+                      >
+                        {post.imageUrl ? (
+                          <img
+                            src={`http://127.0.0.1:8080${post.imageUrl}`}
+                            alt={post.content || `Post by ${post.username}`}
+                          />
+                        ) : post.videoUrl ? (
+                          <video
+                            src={`http://localhost:8080${post.videoUrl}`}
+                            muted
+                            preload="metadata"
+                            playsInline
+                            aria-label={`Video post by ${post.username}`}
+                          />
+                        ) : (
+                          <p>{post.content}</p>
+                        )}
+                      </button>
+                    ));
+                  })()}
+                </div>
+              )}
+            </div>
           </section>
         ) : (
           <>
@@ -1201,10 +1486,10 @@ function App() {
                   className="story-item"
                   type="button"
                   key={author}
-                  onClick={() => { markStorySeen(authorStories[0].id); setStoryViewer(authorStories[0]); }}
+                  onClick={() => openStoryViewer(authorStories[0])}
                   aria-label={`View ${author}'s story`}
                 >
-                  <span className={`story-ring ${authorStories.every((story) => seenStoryIds.includes(story.id)) ? "story-ring-seen" : ""}`}>
+                  <span className={`story-ring ${authorStories.every((story) => story.viewed || seenStoryIds.includes(story.id)) ? "story-ring-seen" : ""}`}>
                     <span className="story-avatar-letter">{author.charAt(0).toUpperCase()}{authorStories[0].profilePhotoUrl && <img src={`http://localhost:8080${authorStories[0].profilePhotoUrl}`} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} />}</span>
                   </span>
                   <span className="story-name">{author}</span>
@@ -1438,6 +1723,18 @@ function App() {
                       </div>
                     )}
 
+                    {post.videoUrl && (
+                      <div className="post-video-frame">
+                        <video
+                          src={`http://localhost:8080${post.videoUrl}`}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          aria-label={`Video post by ${post.username || "PowerMe member"}`}
+                        />
+                      </div>
+                    )}
+
                     <div className="post-actions">
                       <button
                         type="button"
@@ -1549,8 +1846,8 @@ function App() {
         <button
           type="button"
           className="bottom-create-post-button"
-          onClick={() => setPostModalOpen(true)}
-          aria-label="Create post"
+          onClick={openPostComposer}
+          aria-label="Create a post or video"
         >
           +
         </button>
@@ -1561,24 +1858,39 @@ function App() {
           className="post-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Create post"
+          aria-label="Create a post or video"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setPostModalOpen(false);
+            if (event.target === event.currentTarget) closePostComposer();
           }}
         >
           <section className="create-post-modal">
             <div className="create-post-modal-header">
-              <h2>Create post</h2>
+              {composerMode !== "choose" && <button type="button" className="create-post-modal-back" onClick={() => setComposerMode("choose")}>Back</button>}
+              <h2>{composerMode === "choose" ? "Create" : composerMode === "post" ? "Create post" : "Create video"}</h2>
               <button
                 type="button"
                 className="create-post-modal-close"
-                onClick={() => setPostModalOpen(false)}
+                onClick={closePostComposer}
                 aria-label="Close"
               >
                 ×
               </button>
             </div>
 
+            {composerMode === "choose" ? (
+              <div className="composer-choice-grid">
+                <button type="button" className="composer-choice-card" onClick={() => setComposerMode("post")}>
+                  <span className="composer-choice-badge">PHOTO</span>
+                  <strong>Post</strong>
+                  <small>Share a photo with your community.</small>
+                </button>
+                <button type="button" className="composer-choice-card" onClick={() => setComposerMode("video")}>
+                  <span className="composer-choice-badge">VIDEO</span>
+                  <strong>Video</strong>
+                  <small>Share an MP4 clip up to 20 seconds.</small>
+                </button>
+              </div>
+            ) : composerMode === "post" ? (
             <form onSubmit={handleCreatePost}>
               <input
                 id="modal-post-photo-input"
@@ -1587,6 +1899,7 @@ function App() {
                 accept="image/png,image/jpeg,image/webp,image/gif"
                 onChange={(event) => {
                   const selected = event.target.files?.[0] || null;
+                  if (photoPreview) URL.revokeObjectURL(photoPreview);
                   setPhoto(selected);
                   setPhotoPreview(selected ? URL.createObjectURL(selected) : "");
                 }}
@@ -1626,6 +1939,91 @@ function App() {
                 </button>
               </div>
             </form>
+            ) : (
+              <form onSubmit={handleCreateVideo}>
+                <input
+                  id="modal-post-video-input"
+                  className="hidden-file-input"
+                  type="file"
+                  accept="video/mp4,.mp4"
+                  onChange={(event) => {
+                    const selected = event.target.files?.[0] || null;
+                    if (videoPreview) URL.revokeObjectURL(videoPreview);
+                    setVideoFile(selected);
+                    setVideoDurationSeconds(null);
+                    setVideoDimensions(null);
+                    setVideoPreview(selected ? URL.createObjectURL(selected) : "");
+                    setError("");
+                  }}
+                />
+
+                {videoPreview ? (
+                  <div className="modal-video-preview">
+                    <video
+                      src={videoPreview}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      onLoadedMetadata={(event) => {
+                        const video = event.currentTarget;
+                        const duration = video.duration;
+                        setVideoDurationSeconds(Number.isFinite(duration) ? duration : null);
+                        setVideoDimensions(video.videoWidth > 0 && video.videoHeight > 0
+                          ? { width: video.videoWidth, height: video.videoHeight }
+                          : null);
+                      }}
+                      onError={() => {
+                        setVideoDurationSeconds(null);
+                        setVideoDimensions(null);
+                      }}
+                    />
+                    <p className={`video-duration-status ${videoDurationSeconds > MAX_POST_VIDEO_DURATION_SECONDS ? "is-too-long" : ""}`}>
+                      {videoDurationSeconds === null
+                        ? "Reading video duration..."
+                        : videoDurationSeconds > MAX_POST_VIDEO_DURATION_SECONDS
+                          ? `This video is ${videoDurationSeconds.toFixed(1)}s. Choose one that is 20 seconds or shorter.`
+                          : `Video length: ${videoDurationSeconds.toFixed(1)}s / maximum 20s`}
+                    </p>
+                    <p className={`video-duration-status ${videoDimensions && !isSupportedPostVideoSize(videoDimensions.width, videoDimensions.height) ? "is-too-long" : ""}`}>
+                      {videoDimensions
+                        ? isSupportedPostVideoSize(videoDimensions.width, videoDimensions.height)
+                          ? `Resolution: ${videoDimensions.width}x${videoDimensions.height}`
+                          : `Resolution ${videoDimensions.width}x${videoDimensions.height} is not supported. Use 1080x1920 or 1080x1350.`
+                        : "Reading video dimensions..."}
+                    </p>
+                    <textarea
+                      className="post-caption-input"
+                      value={content}
+                      onChange={(event) => setContent(event.target.value)}
+                      placeholder="Write a caption... (optional)"
+                      rows={3}
+                      maxLength={2000}
+                    />
+                  </div>
+                ) : (
+                  <label className="modal-video-picker" htmlFor="modal-post-video-input">
+                    <span className="modal-video-play" aria-hidden="true">MP4</span>
+                    <strong>Select MP4 video</strong>
+                    <small>H.264 MP4 · AAC 44.1 kHz · 30 fps minimum · 1080x1920 or 1080x1350 · maximum 20 seconds / 50 MB</small>
+                  </label>
+                )}
+
+                <div className="create-post-modal-actions">
+                  {videoPreview && (
+                    <label className="change-photo-button" htmlFor="modal-post-video-input">
+                      Change video
+                    </label>
+                  )}
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    disabled={publishing || !videoFile || !Number.isFinite(videoDurationSeconds) || videoDurationSeconds > MAX_POST_VIDEO_DURATION_SECONDS || !videoDimensions || !isSupportedPostVideoSize(videoDimensions.width, videoDimensions.height)}
+                  >
+                    {publishing ? "Uploading..." : "Post video"}
+                  </button>
+                </div>
+              </form>
+            )}
           </section>
         </div>
       )}
@@ -1637,14 +2035,54 @@ function App() {
           aria-modal="true"
           aria-label={`${storyViewer.username}'s story`}
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setStoryViewer(null);
+            if (event.target === event.currentTarget) closeStoryViewer();
           }}
         >
-          <section className="story-viewer">
+          <section
+            className="story-viewer"
+            onMouseDown={(event) => {
+              if (storyMenuOpen && !event.target.closest(".story-menu-wrap")) {
+                setStoryMenuOpen(false);
+              }
+            }}
+          >
             <div className="story-viewer-topbar">
               <strong>{storyViewer.username}</strong>
               <span>{new Date(storyViewer.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
-              <button type="button" onClick={() => setStoryViewer(null)} aria-label="Close story">×</button>
+              <div className="story-viewer-topbar-actions">
+                {isStoryOwned(storyViewer) && (
+                  <div className="story-menu-wrap">
+                    <button
+                      type="button"
+                      className="story-menu-button"
+                      aria-label="Story options"
+                      aria-expanded={storyMenuOpen}
+                      onClick={() => setStoryMenuOpen((current) => !current)}
+                    >
+                      ⋯
+                    </button>
+                    {storyMenuOpen && (
+                      <div className="story-menu-dropdown">
+                        <button
+                          type="button"
+                          disabled={deletingStories.includes(storyViewer.id)}
+                          onClick={() => handleDeleteStory(storyViewer.id)}
+                        >
+                          {deletingStories.includes(storyViewer.id) ? "Deleting..." : "Delete story"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="story-close-button"
+                  onClick={closeStoryViewer}
+                  aria-label="Close story"
+                >
+                  ×
+                </button>
+              </div>
             </div>
             <img src={`http://localhost:8080${storyViewer.imageUrl}`} alt={`Story by ${storyViewer.username}`} />
             <div className="story-viewer-controls">
@@ -1652,7 +2090,7 @@ function App() {
                 type="button"
                 onClick={() => {
                   const index = stories.findIndex((story) => story.id === storyViewer.id);
-                  if (index > 0) { markStorySeen(stories[index - 1].id); setStoryViewer(stories[index - 1]); }
+                  if (index > 0) openStoryViewer(stories[index - 1]);
                 }}
                 disabled={stories.findIndex((story) => story.id === storyViewer.id) <= 0}
                 aria-label="Previous story"
@@ -1661,12 +2099,96 @@ function App() {
                 type="button"
                 onClick={() => {
                   const index = stories.findIndex((story) => story.id === storyViewer.id);
-                  if (index < stories.length - 1) { markStorySeen(stories[index + 1].id); setStoryViewer(stories[index + 1]); }
+                  if (index < stories.length - 1) openStoryViewer(stories[index + 1]);
                 }}
                 disabled={stories.findIndex((story) => story.id === storyViewer.id) >= stories.length - 1}
                 aria-label="Next story"
               >›</button>
             </div>
+            {isStoryOwned(storyViewer) && (
+              <div className="story-viewer-footer">
+                <button
+                  type="button"
+                  className="story-viewers-trigger"
+                  onClick={() => openStoryViewers(storyViewer.id)}
+                  aria-label="See who watched this story"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                  <span>
+                    {Number(storyViewer.viewCount || 0)}{" "}
+                    {Number(storyViewer.viewCount || 0) === 1 ? "view" : "views"}
+                  </span>
+                </button>
+              </div>
+            )}
+            {storyViewersOpen && (
+              <div
+                className="story-viewers-backdrop"
+                onMouseDown={(event) => {
+                  if (event.target === event.currentTarget) setStoryViewersOpen(false);
+                }}
+              >
+                <div className="story-viewers-sheet" role="region" aria-label="Story viewers">
+                  <div className="story-viewers-header">
+                    <strong>Watched by ({storyViewers.length})</strong>
+                    <button
+                      type="button"
+                      onClick={() => setStoryViewersOpen(false)}
+                      aria-label="Close viewers list"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div className="story-viewers-list">
+                    {storyViewersLoading ? (
+                      <p className="story-viewers-empty">Loading…</p>
+                    ) : storyViewersError ? (
+                      <p className="story-viewers-empty">{storyViewersError}</p>
+                    ) : storyViewers.length ? (
+                      storyViewers.map((viewer) => (
+                        <button
+                          key={viewer.id}
+                          type="button"
+                          className="story-viewer-person"
+                          onClick={() => {
+                            closeStoryViewer();
+                            openPublicProfile(viewer.username);
+                          }}
+                        >
+                          <span className="search-result-avatar">
+                            {(viewer.username || "P").charAt(0).toUpperCase()}
+                            {viewer.profilePhotoUrl && (
+                              <img
+                                src={`http://localhost:8080${viewer.profilePhotoUrl}`}
+                                alt=""
+                                onError={(event) => { event.currentTarget.style.display = "none"; }}
+                              />
+                            )}
+                          </span>
+                          <span className="story-viewer-person-info">
+                            <strong>{viewer.username}</strong>
+                            {viewer.fullName && <small>{viewer.fullName}</small>}
+                          </span>
+                          <span className="story-viewer-time">
+                            {viewer.viewedAt
+                              ? new Date(viewer.viewedAt).toLocaleTimeString([], {
+                                  hour: "numeric",
+                                  minute: "2-digit",
+                                })
+                              : ""}
+                          </span>
+                        </button>
+                      ))
+                    ) : (
+                      <p className="story-viewers-empty">No one has watched this story yet.</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       )}
@@ -1703,6 +2225,138 @@ function App() {
           </div>
         </section>
       </div>}
+
+      {(() => {
+        const selectedProfilePost = selectedProfilePostId
+          ? posts.find((post) => post.id === selectedProfilePostId) ||
+            profilePosts.find((post) => post.id === selectedProfilePostId)
+          : null;
+        if (!selectedProfilePost) return null;
+        const isLiking = likingPosts.includes(selectedProfilePost.id);
+        return (
+          <div
+            className="profile-post-dialog-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Post by ${selectedProfilePost.username}`}
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                setSelectedProfilePostId(null);
+                setPostMenuId(null);
+              }
+            }}
+          >
+            <section className="profile-post-dialog">
+              <div className="profile-post-dialog-header">
+                <strong>{selectedProfilePost.username}</strong>
+                <div className="profile-post-dialog-actions">
+                  {selectedProfilePost.owned && (
+                    <div className="post-menu-wrap">
+                      <button
+                        type="button"
+                        className="post-menu-button"
+                        aria-label="Post options"
+                        aria-expanded={postMenuId === selectedProfilePost.id}
+                        onClick={() =>
+                          setPostMenuId((current) =>
+                            current === selectedProfilePost.id ? null : selectedProfilePost.id
+                          )
+                        }
+                      >
+                        ⋯
+                      </button>
+                      {postMenuId === selectedProfilePost.id && (
+                        <div className="post-menu-dropdown">
+                          <button
+                            type="button"
+                            disabled={deletingPosts.includes(selectedProfilePost.id)}
+                            onClick={() => handleDeletePost(selectedProfilePost.id)}
+                          >
+                            {deletingPosts.includes(selectedProfilePost.id)
+                              ? "Deleting..."
+                              : "Delete post"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="profile-post-dialog-close"
+                    onClick={() => {
+                      setSelectedProfilePostId(null);
+                      setPostMenuId(null);
+                    }}
+                    aria-label="Close post"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+
+              {selectedProfilePost.imageUrl && (
+                <div className="post-image-frame">
+                  <img
+                    className="post-image"
+                    src={`http://127.0.0.1:8080${selectedProfilePost.imageUrl}`}
+                    alt={selectedProfilePost.content || `Post by ${selectedProfilePost.username}`}
+                  />
+                </div>
+              )}
+
+              {selectedProfilePost.videoUrl && (
+                <div className="post-video-frame">
+                  <video
+                    src={`http://localhost:8080${selectedProfilePost.videoUrl}`}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    aria-label={`Video post by ${selectedProfilePost.username}`}
+                  />
+                </div>
+              )}
+
+              {selectedProfilePost.content && (
+                <p className="post-content">{selectedProfilePost.content}</p>
+              )}
+
+              <div className="post-actions">
+                <button
+                  type="button"
+                  className={`like-button ${selectedProfilePost.liked ? "is-liked" : ""}`}
+                  onClick={() => handleToggleLike(selectedProfilePost)}
+                  disabled={isLiking}
+                  aria-pressed={Boolean(selectedProfilePost.liked)}
+                  aria-label={
+                    selectedProfilePost.liked
+                      ? `Unlike post by ${selectedProfilePost.username}`
+                      : `Like post by ${selectedProfilePost.username}`
+                  }
+                >
+                  <span className="heart-icon" aria-hidden="true">
+                    {selectedProfilePost.liked ? "♥" : "♡"}
+                  </span>
+                </button>
+                <span className="action-count">{Number(selectedProfilePost.likeCount || 0)}</span>
+
+                <button
+                  type="button"
+                  className="comment-action-button"
+                  onClick={() => setCommentPost(selectedProfilePost)}
+                  aria-label={`Comment on post by ${selectedProfilePost.username}`}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.2A7.5 7.5 0 1 1 20 11.5Z" />
+                  </svg>
+                </button>
+                <span className="action-count">
+                  {(commentsByPost[selectedProfilePost.id] || []).length}
+                </span>
+              </div>
+            </section>
+          </div>
+        );
+      })()}
 
       <footer className="footer">
         POWERME · Built for the strength community
