@@ -16,6 +16,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByUsername(String username);
 
+    boolean existsByUsernameIgnoreCase(String username);
+
     boolean existsByPhoneNumber(String phoneNumber);
 
     @Query(value = "SELECT EXISTS (SELECT 1 FROM users WHERE regexp_replace(phone_number, '[^0-9]', '', 'g') = :digits)", nativeQuery = true)
@@ -24,6 +26,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
 
     Optional<User> findByUsername(String username);
+
+    Optional<User> findByUsernameIgnoreCase(String username);
 
     Optional<User> findByPhoneNumber(String phoneNumber);
 

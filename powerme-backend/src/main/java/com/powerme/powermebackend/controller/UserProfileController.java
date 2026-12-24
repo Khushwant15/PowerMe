@@ -47,7 +47,7 @@ public class UserProfileController {
 
     @GetMapping("/by-username/{username}")
     public ResponseEntity<PublicProfileResponse> getPublicProfile(@PathVariable String username, Authentication authentication) {
-        User user = userRepository.findByUsername(username).orElse(null);
+        User user = userRepository.findByUsernameIgnoreCase(username.trim()).orElse(null);
         if (user == null) return ResponseEntity.notFound().build();
         User viewer = authentication == null ? null : userRepository.findByEmail(authentication.getName()).orElse(null);
         boolean following = viewer != null && followRepository.existsByFollowerIdAndFollowedId(viewer.getId(), user.getId());

@@ -577,6 +577,35 @@ button:disabled {
   object-fit: contain;
 }
 
+.story-progress-bars {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  gap: 5px;
+}
+
+.story-progress-segment {
+  flex: 1;
+  height: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.story-progress-segment.is-done {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.story-progress-segment.is-active {
+  background: #ff805b;
+}
+
 .story-viewer-topbar {
   position: absolute;
   z-index: 1;
@@ -586,13 +615,21 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 17px 16px;
+  padding: 22px 16px 14px;
   background: linear-gradient(#000a, transparent);
 }
 
 .story-viewer-topbar > span {
   color: #d4d4d8;
   font-size: 12px;
+}
+
+.story-counter {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #f4f4f5;
+  font-weight: 600;
 }
 
 .story-viewer-topbar-actions {
@@ -914,6 +951,7 @@ button:disabled {
 }
 
 .login-form input,
+.login-form select,
 .create-post-panel textarea {
   width: 100%;
   color: #f4f4f5;
@@ -922,6 +960,29 @@ button:disabled {
   border-radius: 9px;
   padding: 12px 13px;
   outline: none;
+}
+
+.phone-field {
+  display: grid;
+  gap: 8px;
+}
+
+.phone-input-row {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.country-code-select {
+  cursor: pointer;
+  color-scheme: dark;
+}
+
+@media (max-width: 420px) {
+  .phone-input-row {
+    grid-template-columns: 108px minmax(0, 1fr);
+    gap: 8px;
+  }
 }
 
 .profile-panel {
@@ -1001,6 +1062,7 @@ button:disabled {
 }
 
 .login-form input:focus,
+.login-form select:focus,
 .create-post-panel textarea:focus {
   border-color: #ff805b;
   box-shadow: 0 0 0 2px #ff65381c;
@@ -1716,6 +1778,31 @@ cursor: pointer;
 .course-category-copy small { color: #a1a1aa; font-size: 12px; line-height: 1.4; }
 .course-category-action { padding: 6px 9px; border: 1px solid #3d3e42; border-radius: 999px; color: #c4c4ca; font-size: 11px; font-weight: 700; }
 .course-category-card.is-selected .course-category-action { border-color: #80513f; color: #ffb096; }
+.course-powerlifting-summary { color: #ffb096; font-weight: 600; }
+
+.powerlifting-dialog-backdrop { position: fixed; z-index: 115; inset: 0; display: grid; place-items: center; padding: 18px; background: #000b; }
+.powerlifting-dialog { width: min(520px, 100%); max-height: min(90vh, 760px); overflow-y: auto; padding: 22px; border: 1px solid #343539; border-radius: 18px; background: #191a1c; color: #f4f4f5; box-shadow: 0 18px 48px #0008; }
+.powerlifting-dialog-header { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center; gap: 10px; }
+.powerlifting-dialog-header h2 { margin: 0; font-size: 20px; text-align: center; }
+.powerlifting-back-button, .powerlifting-close-button { width: 36px; height: 36px; border: 0; border-radius: 50%; background: #292a2d; color: #d4d4d8; font-size: 21px; line-height: 1; cursor: pointer; }
+.powerlifting-back-button:hover, .powerlifting-close-button:hover { background: #3a302c; color: #ffb096; }
+
+.powerlifting-form { display: grid; gap: 14px; }
+.powerlifting-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.powerlifting-form label, .powerlifting-days-field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: #e4e4e7; }
+.powerlifting-form input, .powerlifting-form select, .powerlifting-form textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #3a3b3e; border-radius: 10px; background: #121315; color: #f4f4f5; font-size: 14px; font-family: inherit; }
+.powerlifting-form input:focus, .powerlifting-form select:focus, .powerlifting-form textarea:focus { outline: none; border-color: #ff805b; }
+.powerlifting-form textarea { resize: vertical; }
+
+.powerlifting-days-picker { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.powerlifting-day-pill { height: 38px; border: 1px solid #3a3b3e; border-radius: 10px; background: #121315; color: #d4d4d8; font-weight: 700; font-size: 14px; cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
+.powerlifting-day-pill:hover { border-color: #785043; background: #1e1b1a; }
+.powerlifting-day-pill.is-selected { border-color: #ff805b; background: #ff805b; color: #191a1c; }
+
+.powerlifting-form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+.powerlifting-remove-button { padding: 11px 14px; border: 1px solid #4a2a24; border-radius: 10px; background: transparent; color: #ff8d75; font-weight: 700; cursor: pointer; }
+.powerlifting-remove-button:hover:not(:disabled) { background: #35201d; }
+@media (max-width: 520px) { .powerlifting-grid { grid-template-columns: 1fr; } }
 
 .messages-dialog-backdrop { position: fixed; z-index: 125; inset: 0; display: grid; place-items: center; padding: 18px; background: #000a; }
 .messages-dialog { display: flex; flex-direction: column; width: min(920px, 100%); height: min(680px, calc(100vh - 36px)); overflow: hidden; border: 1px solid #343539; border-radius: 18px; background: #191a1c; color: #f4f4f5; box-shadow: 0 18px 48px #0008; }

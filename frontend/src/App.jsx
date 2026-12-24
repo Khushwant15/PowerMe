@@ -12,6 +12,54 @@ const COURSE_CATEGORIES = [
   { id: "weight-loss", name: "Weight loss", description: "Training plans focused on weight loss." },
   { id: "weight-gain", name: "Weight gain", description: "Training plans focused on weight gain." },
 ];
+const POWERLIFTING_EXPERIENCE_OPTIONS = [
+  "Beginner (< 1 year)",
+  "Intermediate (1-3 years)",
+  "Advanced (3-5 years)",
+  "Competitive (5+ years)",
+];
+const GYM_DAYS_OPTIONS = [1, 2, 3, 4, 5, 6, 7];
+const COUNTRY_CODE_OPTIONS = [
+  { code: "+91", label: "IN +91 (India)" },
+  { code: "+1", label: "US/CA +1 (United States / Canada)" },
+  { code: "+44", label: "UK +44 (United Kingdom)" },
+  { code: "+61", label: "AU +61 (Australia)" },
+  { code: "+971", label: "AE +971 (UAE)" },
+  { code: "+966", label: "SA +966 (Saudi Arabia)" },
+  { code: "+65", label: "SG +65 (Singapore)" },
+  { code: "+60", label: "MY +60 (Malaysia)" },
+  { code: "+62", label: "ID +62 (Indonesia)" },
+  { code: "+63", label: "PH +63 (Philippines)" },
+  { code: "+64", label: "NZ +64 (New Zealand)" },
+  { code: "+92", label: "PK +92 (Pakistan)" },
+  { code: "+880", label: "BD +880 (Bangladesh)" },
+  { code: "+94", label: "LK +94 (Sri Lanka)" },
+  { code: "+977", label: "NP +977 (Nepal)" },
+  { code: "+49", label: "DE +49 (Germany)" },
+  { code: "+33", label: "FR +33 (France)" },
+  { code: "+39", label: "IT +39 (Italy)" },
+  { code: "+34", label: "ES +34 (Spain)" },
+  { code: "+31", label: "NL +31 (Netherlands)" },
+  { code: "+353", label: "IE +353 (Ireland)" },
+  { code: "+41", label: "CH +41 (Switzerland)" },
+  { code: "+46", label: "SE +46 (Sweden)" },
+  { code: "+47", label: "NO +47 (Norway)" },
+  { code: "+45", label: "DK +45 (Denmark)" },
+  { code: "+48", label: "PL +48 (Poland)" },
+  { code: "+90", label: "TR +90 (Turkey)" },
+  { code: "+7", label: "RU +7 (Russia)" },
+  { code: "+81", label: "JP +81 (Japan)" },
+  { code: "+82", label: "KR +82 (South Korea)" },
+  { code: "+86", label: "CN +86 (China)" },
+  { code: "+55", label: "BR +55 (Brazil)" },
+  { code: "+52", label: "MX +52 (Mexico)" },
+  { code: "+27", label: "ZA +27 (South Africa)" },
+  { code: "+234", label: "NG +234 (Nigeria)" },
+  { code: "+254", label: "KE +254 (Kenya)" },
+  { code: "+20", label: "EG +20 (Egypt)" },
+  { code: "+974", label: "QA +974 (Qatar)" },
+  { code: "+965", label: "KW +965 (Kuwait)" },
+];
 
 function App() {
   const [posts, setPosts] = useState([]);
@@ -37,6 +85,7 @@ function App() {
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
+  const [phoneCountryCode, setPhoneCountryCode] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [emailOtp, setEmailOtp] = useState("");
@@ -101,10 +150,23 @@ function App() {
   const [messageSending, setMessageSending] = useState(false);
   const [directMessageError, setDirectMessageError] = useState("");
   const [coursesPanelOpen, setCoursesPanelOpen] = useState(false);
+  const [coursesNotice, setCoursesNotice] = useState("");
   const [selectedCourses, setSelectedCourses] = useState(() => {
     try { return JSON.parse(localStorage.getItem("powermeCourses") || "[]"); }
     catch { return []; }
   });
+  const [powerliftingModalOpen, setPowerliftingModalOpen] = useState(false);
+  const [powerliftingProfile, setPowerliftingProfile] = useState(null);
+  const [plBodyWeight, setPlBodyWeight] = useState("");
+  const [plSquatPr, setPlSquatPr] = useState("");
+  const [plBenchPr, setPlBenchPr] = useState("");
+  const [plDeadliftPr, setPlDeadliftPr] = useState("");
+  const [plCurrentInjury, setPlCurrentInjury] = useState("");
+  const [plPastInjury, setPlPastInjury] = useState("");
+  const [plExperience, setPlExperience] = useState(POWERLIFTING_EXPERIENCE_OPTIONS[0]);
+  const [plGymDays, setPlGymDays] = useState(4);
+  const [plSaving, setPlSaving] = useState(false);
+  const [plError, setPlError] = useState("");
   const [profilePageOpen, setProfilePageOpen] = useState(() => window.location.hash === "#profile");
   const [profileEditMode, setProfileEditMode] = useState(false);
   const [postModalOpen, setPostModalOpen] = useState(false);
@@ -175,6 +237,30 @@ function App() {
       setStories([]);
     }
   }, [token]);
+
+  function getStoriesForAuthor(allStories, author) {
+    return allStories
+      .filter((story) => story.username === author)
+      .slice()
+      .sort((a, b) => {
+        const timeDiff = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        return timeDiff !== 0 ? timeDiff : a.id - b.id;
+      });
+  }
+
+  function getOrderedStories(allStories) {
+    const authors = [...new Set(allStories.map((story) => story.username))];
+    return authors.flatMap((author) => getStoriesForAuthor(allStories, author));
+  }
+
+  function openAuthorStories(author) {
+    const authorStories = getStoriesForAuthor(stories, author);
+    if (!authorStories.length) return;
+    const firstUnseen = authorStories.find(
+      (story) => !story.viewed && !seenStoryIds.includes(story.id)
+    );
+    openStoryViewer(firstUnseen || authorStories[0]);
+  }
 
   function isStoryOwned(story) {
     return Boolean(story && (story.owned || (profile?.username && story.username === profile.username)));
@@ -275,11 +361,11 @@ function App() {
       setStoryViewers([]);
       setStoryViewersError("");
 
-      const nextAuthorStory = deletedAuthor
-        ? remainingStories.find((item) => item.username === deletedAuthor)
-        : null;
-      if (nextAuthorStory) {
-        setStoryViewer(nextAuthorStory);
+      const remainingAuthorStories = deletedAuthor
+        ? getStoriesForAuthor(remainingStories, deletedAuthor)
+        : [];
+      if (remainingAuthorStories.length) {
+        openStoryViewer(remainingAuthorStories[0]);
       } else {
         setStoryViewer(null);
       }
@@ -292,13 +378,9 @@ function App() {
   }
 
   function markStorySeen(storyId) {
-    const selectedStory = stories.find((story) => story.id === storyId);
-    const idsToMarkSeen = selectedStory
-      ? stories.filter((story) => story.username === selectedStory.username).map((story) => story.id)
-      : [storyId];
     setSeenStoryIds((current) => {
-      const next = [...new Set([...current, ...idsToMarkSeen])];
-      if (next.length === current.length) return current;
+      if (current.includes(storyId)) return current;
+      const next = [...current, storyId];
       localStorage.setItem("powermeSeenStoryIds", JSON.stringify(next));
       return next;
     });
@@ -510,6 +592,139 @@ function App() {
     });
   }
 
+  function applyPowerliftingDraft(data) {
+    setPlBodyWeight(data?.bodyWeightKg != null ? String(data.bodyWeightKg) : "");
+    setPlSquatPr(data?.squatPrKg != null ? String(data.squatPrKg) : "");
+    setPlBenchPr(data?.benchPrKg != null ? String(data.benchPrKg) : "");
+    setPlDeadliftPr(data?.deadliftPrKg != null ? String(data.deadliftPrKg) : "");
+    setPlCurrentInjury(data?.currentInjury && data.currentInjury !== "None" ? data.currentInjury : "");
+    setPlPastInjury(data?.pastInjury && data.pastInjury !== "None" ? data.pastInjury : "");
+    setPlExperience(data?.experience || POWERLIFTING_EXPERIENCE_OPTIONS[0]);
+    setPlGymDays(data?.gymDaysPerWeek ? Number(data.gymDaysPerWeek) : 4);
+  }
+
+  async function loadPowerliftingProfile() {
+    if (!token) return null;
+    try {
+      const response = await fetch(`${API_BASE_URL}/courses/powerlifting`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.status === 204 || !response.ok) {
+        setPowerliftingProfile(null);
+        return null;
+      }
+      const data = await response.json();
+      setPowerliftingProfile(data);
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  async function openCoursesPanel() {
+    setCoursesNotice("");
+    setCoursesPanelOpen(true);
+    await loadPowerliftingProfile();
+  }
+
+  async function openPowerliftingModal() {
+    setPlError("");
+    const existing = powerliftingProfile || (await loadPowerliftingProfile());
+    applyPowerliftingDraft(existing);
+    setPowerliftingModalOpen(true);
+  }
+
+  function handleCourseSelect(courseId) {
+    if (courseId === "powerlifting") {
+      openPowerliftingModal();
+      return;
+    }
+    toggleCourse(courseId);
+  }
+
+  async function handleSavePowerliftingProfile(event) {
+    event.preventDefault();
+    if (!token || plSaving) return;
+
+    const bodyWeightKg = Number(plBodyWeight);
+    const squatPrKg = Number(plSquatPr);
+    const benchPrKg = Number(plBenchPr);
+    const deadliftPrKg = Number(plDeadliftPr);
+    const gymDaysPerWeek = Number(plGymDays);
+
+    if (!Number.isFinite(bodyWeightKg) || bodyWeightKg < 20 || bodyWeightKg > 350) {
+      setPlError("Enter a valid body weight between 20 and 350 kg.");
+      return;
+    }
+    if (!Number.isFinite(squatPrKg) || squatPrKg < 0 || squatPrKg > 600) {
+      setPlError("Enter a valid Squat PR between 0 and 600 kg.");
+      return;
+    }
+    if (!Number.isFinite(benchPrKg) || benchPrKg < 0 || benchPrKg > 500) {
+      setPlError("Enter a valid Bench PR between 0 and 500 kg.");
+      return;
+    }
+    if (!Number.isFinite(deadliftPrKg) || deadliftPrKg < 0 || deadliftPrKg > 600) {
+      setPlError("Enter a valid Deadlift PR between 0 and 600 kg.");
+      return;
+    }
+    if (!Number.isInteger(gymDaysPerWeek) || gymDaysPerWeek < 1 || gymDaysPerWeek > 7) {
+      setPlError("Select how many days per week you go to the gym (1-7).");
+      return;
+    }
+
+    setPlSaving(true);
+    setPlError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/courses/powerlifting`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          bodyWeightKg,
+          squatPrKg,
+          benchPrKg,
+          deadliftPrKg,
+          currentInjury: plCurrentInjury.trim() || "None",
+          pastInjury: plPastInjury.trim() || "None",
+          experience: plExperience,
+          gymDaysPerWeek,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const validationMessage = Array.isArray(data.errors) ? data.errors[0]?.defaultMessage : "";
+        throw new Error(data.message || validationMessage || data.detail || data.error || "Could not save Powerlifting details.");
+      }
+
+      setPowerliftingProfile(data);
+      setSelectedCourses((current) => {
+        const next = current.includes("powerlifting") ? current : [...current, "powerlifting"];
+        localStorage.setItem("powermeCourses", JSON.stringify(next));
+        return next;
+      });
+      setPowerliftingModalOpen(false);
+      setCoursesNotice("Powerlifting course selected and details saved.");
+      setMessage("Powerlifting course selected and details saved.");
+    } catch (err) {
+      setPlError(err.message);
+    } finally {
+      setPlSaving(false);
+    }
+  }
+
+  function handleRemovePowerliftingCourse() {
+    setSelectedCourses((current) => {
+      const next = current.filter((id) => id !== "powerlifting");
+      localStorage.setItem("powermeCourses", JSON.stringify(next));
+      return next;
+    });
+    setCoursesNotice("");
+    setPowerliftingModalOpen(false);
+  }
+
   async function handleCreateStory(event) {
     const image = event.target.files?.[0];
     event.target.value = "";
@@ -671,6 +886,19 @@ function App() {
     event.preventDefault();
     setError("");
     setMessage("");
+
+    if (!phoneCountryCode) {
+      setError("Please select a country code for your phone number.");
+      return;
+    }
+
+    const localDigits = phoneNumber.replace(/\D/g, "");
+    const fullPhoneNumber = `${phoneCountryCode}${localDigits}`;
+    if (!/^\+[0-9]{7,15}$/.test(fullPhoneNumber)) {
+      setError("Enter a valid phone number.");
+      return;
+    }
+
     setLoginLoading(true);
 
     try {
@@ -678,10 +906,10 @@ function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fullName,
-          username,
-          email,
-          phoneNumber,
+          fullName: fullName.trim(),
+          username: username.trim(),
+          email: email.trim(),
+          phoneNumber: fullPhoneNumber,
           dateOfBirth,
           password,
         }),
@@ -864,6 +1092,11 @@ function App() {
     
     setProfilePageOpen(false);
     setSelectedProfilePostId(null);
+    setCoursesPanelOpen(false);
+    setCoursesNotice("");
+    setPowerliftingModalOpen(false);
+    setPowerliftingProfile(null);
+    setPlError("");
     closeStoryViewer();
     setMessage("You have logged out.");
     setError("");
@@ -1480,14 +1713,14 @@ function App() {
               <span className="story-name">{storyUploading ? "Uploading" : "Add story"}</span>
             </label>
             {[...new Set(stories.map((story) => story.username))].map((author) => {
-              const authorStories = stories.filter((story) => story.username === author);
+              const authorStories = getStoriesForAuthor(stories, author);
               return (
                 <button
                   className="story-item"
                   type="button"
                   key={author}
-                  onClick={() => openStoryViewer(authorStories[0])}
-                  aria-label={`View ${author}'s story`}
+                  onClick={() => openAuthorStories(author)}
+                  aria-label={`View ${author}'s ${authorStories.length > 1 ? `stories (${authorStories.length})` : "story"}`}
                 >
                   <span className={`story-ring ${authorStories.every((story) => story.viewed || seenStoryIds.includes(story.id)) ? "story-ring-seen" : ""}`}>
                     <span className="story-avatar-letter">{author.charAt(0).toUpperCase()}{authorStories[0].profilePhotoUrl && <img src={`http://localhost:8080${authorStories[0].profilePhotoUrl}`} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} />}</span>
@@ -1606,7 +1839,35 @@ function App() {
                       <label>Full name<input type="text" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your full name" required /></label>
                       <label>Username<input type="text" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Choose a username" required /></label>
                       <label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Enter your email" autoComplete="email" required /></label>
-                      <label>Phone number<input type="tel" value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} placeholder="+919876543210" required /></label>
+                      <div className="phone-field">
+                        <label htmlFor="register-phone-number">Phone number</label>
+                        <div className="phone-input-row">
+                          <select
+                            id="register-country-code"
+                            className="country-code-select"
+                            value={phoneCountryCode}
+                            onChange={(event) => setPhoneCountryCode(event.target.value)}
+                            aria-label="Country code"
+                            required
+                          >
+                            <option value="" disabled>Code</option>
+                            {COUNTRY_CODE_OPTIONS.map((option) => (
+                              <option key={option.code} value={option.code}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            id="register-phone-number"
+                            type="tel"
+                            value={phoneNumber}
+                            onChange={(event) => setPhoneNumber(event.target.value)}
+                            placeholder="9876543210"
+                            autoComplete="tel-national"
+                            required
+                          />
+                        </div>
+                      </div>
                       <label>Date of birth<input type="date" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} max={new Date().toISOString().split("T")[0]} required /></label>
                       <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Create a password (8+ characters)" autoComplete="new-password" minLength={8} required /></label>
                       <button className="primary-button" type="submit" disabled={loginLoading}>
@@ -1778,7 +2039,7 @@ function App() {
         <button type="button" className="side-messages-button" onClick={openMessagesPanel} aria-label="Open messages">
           <span aria-hidden="true">✉</span><span>Messages</span>
         </button>
-        <button type="button" className="side-courses-button" onClick={() => setCoursesPanelOpen(true)} aria-label="Open courses">
+        <button type="button" className="side-courses-button" onClick={openCoursesPanel} aria-label="Open courses">
           <span aria-hidden="true">◎</span><span>Courses</span>
         </button>
       </div>}
@@ -1787,18 +2048,205 @@ function App() {
         <section className="courses-dialog">
           <div className="courses-dialog-header"><h2>Courses</h2><button type="button" onClick={() => setCoursesPanelOpen(false)} aria-label="Close courses">×</button></div>
           <p className="courses-intro">Choose the training categories you want to follow.</p>
+          {coursesNotice && (
+            <div className="notice success-notice" role="status">
+              {coursesNotice}
+            </div>
+          )}
           <div className="course-category-list">
             {COURSE_CATEGORIES.map((course) => {
               const selected = selectedCourses.includes(course.id);
-              return <button key={course.id} type="button" className={`course-category-card ${selected ? "is-selected" : ""}`} aria-pressed={selected} onClick={() => toggleCourse(course.id)}>
+              const isPowerlifting = course.id === "powerlifting";
+              return <button key={course.id} type="button" className={`course-category-card ${selected ? "is-selected" : ""}`} aria-pressed={selected} onClick={() => handleCourseSelect(course.id)}>
                 <span className="course-category-indicator" aria-hidden="true">{selected ? "✓" : "+"}</span>
-                <span className="course-category-copy"><strong>{course.name}</strong><small>{course.description}</small></span>
-                <span className="course-category-action">{selected ? "Selected" : "Select"}</span>
+                <span className="course-category-copy">
+                  <strong>{course.name}</strong>
+                  <small>{course.description}</small>
+                  {isPowerlifting && selected && powerliftingProfile && (
+                    <small className="course-powerlifting-summary">
+                      BW {powerliftingProfile.bodyWeightKg} kg · S {powerliftingProfile.squatPrKg} / B {powerliftingProfile.benchPrKg} / D {powerliftingProfile.deadliftPrKg} kg · {powerliftingProfile.gymDaysPerWeek} days/wk
+                    </small>
+                  )}
+                </span>
+                <span className="course-category-action">
+                  {isPowerlifting ? (selected ? "Edit" : "Setup") : (selected ? "Selected" : "Select")}
+                </span>
               </button>;
             })}
           </div>
         </section>
       </div>}
+
+      {token && powerliftingModalOpen && (
+        <div
+          className="powerlifting-dialog-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Powerlifting details"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPowerliftingModalOpen(false);
+          }}
+        >
+          <section className="powerlifting-dialog">
+            <div className="powerlifting-dialog-header">
+              <button
+                type="button"
+                className="powerlifting-back-button"
+                onClick={() => setPowerliftingModalOpen(false)}
+                aria-label="Back to courses"
+              >
+                ←
+              </button>
+              <h2>Powerlifting Profile</h2>
+              <button
+                type="button"
+                className="powerlifting-close-button"
+                onClick={() => {
+                  setPowerliftingModalOpen(false);
+                  setCoursesPanelOpen(false);
+                }}
+                aria-label="Close powerlifting form"
+              >
+                ×
+              </button>
+            </div>
+            <p className="courses-intro">
+              Share your current numbers, injury history, experience, and weekly gym schedule so we can tailor your Powerlifting track.
+            </p>
+            {plError && (
+              <div className="notice error-notice" role="alert">
+                {plError}
+              </div>
+            )}
+            <form className="powerlifting-form" onSubmit={handleSavePowerliftingProfile}>
+              <div className="powerlifting-grid">
+                <label>
+                  Current body weight (kg)
+                  <input
+                    type="number"
+                    min="20"
+                    max="350"
+                    step="0.1"
+                    value={plBodyWeight}
+                    onChange={(event) => setPlBodyWeight(event.target.value)}
+                    placeholder="e.g. 75"
+                    required
+                  />
+                </label>
+                <label>
+                  Squat PR (kg)
+                  <input
+                    type="number"
+                    min="0"
+                    max="600"
+                    step="0.5"
+                    value={plSquatPr}
+                    onChange={(event) => setPlSquatPr(event.target.value)}
+                    placeholder="e.g. 140"
+                    required
+                  />
+                </label>
+                <label>
+                  Bench PR (kg)
+                  <input
+                    type="number"
+                    min="0"
+                    max="500"
+                    step="0.5"
+                    value={plBenchPr}
+                    onChange={(event) => setPlBenchPr(event.target.value)}
+                    placeholder="e.g. 100"
+                    required
+                  />
+                </label>
+                <label>
+                  Deadlift PR (kg)
+                  <input
+                    type="number"
+                    min="0"
+                    max="600"
+                    step="0.5"
+                    value={plDeadliftPr}
+                    onChange={(event) => setPlDeadliftPr(event.target.value)}
+                    placeholder="e.g. 180"
+                    required
+                  />
+                </label>
+              </div>
+
+              <label>
+                Experience in powerlifting or gym
+                <select
+                  value={plExperience}
+                  onChange={(event) => setPlExperience(event.target.value)}
+                  required
+                >
+                  {POWERLIFTING_EXPERIENCE_OPTIONS.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="powerlifting-days-field">
+                <span>Total days you go to gym in a week</span>
+                <div className="powerlifting-days-picker" role="group" aria-label="Gym days per week">
+                  {GYM_DAYS_OPTIONS.map((days) => (
+                    <button
+                      key={days}
+                      type="button"
+                      className={`powerlifting-day-pill ${Number(plGymDays) === days ? "is-selected" : ""}`}
+                      aria-pressed={Number(plGymDays) === days}
+                      onClick={() => setPlGymDays(days)}
+                    >
+                      {days}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label>
+                Any current injury
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={plCurrentInjury}
+                  onChange={(event) => setPlCurrentInjury(event.target.value)}
+                  placeholder="None, or describe any current injury"
+                />
+              </label>
+
+              <label>
+                Any past injury
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={plPastInjury}
+                  onChange={(event) => setPlPastInjury(event.target.value)}
+                  placeholder="None, or describe any past injury"
+                />
+              </label>
+
+              <div className="powerlifting-form-actions">
+                {selectedCourses.includes("powerlifting") && (
+                  <button
+                    type="button"
+                    className="powerlifting-remove-button"
+                    onClick={handleRemovePowerliftingCourse}
+                    disabled={plSaving}
+                  >
+                    Remove course
+                  </button>
+                )}
+                <button type="submit" className="primary-button" disabled={plSaving}>
+                  {plSaving ? "Saving..." : "Save & select Powerlifting"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       {token && messagesPanelOpen && <div className="messages-dialog-backdrop" role="dialog" aria-modal="true" aria-label="Messages" onMouseDown={(event) => { if (event.target === event.currentTarget) setMessagesPanelOpen(false); }}>
         <section className="messages-dialog">
@@ -2028,7 +2476,12 @@ function App() {
         </div>
       )}
 
-      {storyViewer && (
+      {storyViewer && (() => {
+        const orderedStories = getOrderedStories(stories);
+        const currentOrderedIndex = orderedStories.findIndex((story) => story.id === storyViewer.id);
+        const currentAuthorStories = getStoriesForAuthor(stories, storyViewer.username);
+        const currentAuthorIndex = currentAuthorStories.findIndex((story) => story.id === storyViewer.id);
+        return (
         <div
           className="story-viewer-backdrop"
           role="dialog"
@@ -2046,9 +2499,25 @@ function App() {
               }
             }}
           >
+            {currentAuthorStories.length > 0 && (
+              <div className="story-progress-bars" aria-label="Story segments">
+                {currentAuthorStories.map((segment, segmentIndex) => (
+                  <button
+                    key={segment.id}
+                    type="button"
+                    className={`story-progress-segment ${segmentIndex < currentAuthorIndex ? "is-done" : ""} ${segmentIndex === currentAuthorIndex ? "is-active" : ""}`}
+                    onClick={() => openStoryViewer(segment)}
+                    aria-label={`View story ${segmentIndex + 1} of ${currentAuthorStories.length}`}
+                  />
+                ))}
+              </div>
+            )}
             <div className="story-viewer-topbar">
               <strong>{storyViewer.username}</strong>
               <span>{new Date(storyViewer.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+              {currentAuthorStories.length > 1 && (
+                <span className="story-counter">{currentAuthorIndex + 1} / {currentAuthorStories.length}</span>
+              )}
               <div className="story-viewer-topbar-actions">
                 {isStoryOwned(storyViewer) && (
                   <div className="story-menu-wrap">
@@ -2089,19 +2558,19 @@ function App() {
               <button
                 type="button"
                 onClick={() => {
-                  const index = stories.findIndex((story) => story.id === storyViewer.id);
-                  if (index > 0) openStoryViewer(stories[index - 1]);
+                  if (currentOrderedIndex > 0) openStoryViewer(orderedStories[currentOrderedIndex - 1]);
                 }}
-                disabled={stories.findIndex((story) => story.id === storyViewer.id) <= 0}
+                disabled={currentOrderedIndex <= 0}
                 aria-label="Previous story"
               >‹</button>
               <button
                 type="button"
                 onClick={() => {
-                  const index = stories.findIndex((story) => story.id === storyViewer.id);
-                  if (index < stories.length - 1) openStoryViewer(stories[index + 1]);
+                  if (currentOrderedIndex >= 0 && currentOrderedIndex < orderedStories.length - 1) {
+                    openStoryViewer(orderedStories[currentOrderedIndex + 1]);
+                  }
                 }}
-                disabled={stories.findIndex((story) => story.id === storyViewer.id) >= stories.length - 1}
+                disabled={currentOrderedIndex < 0 || currentOrderedIndex >= orderedStories.length - 1}
                 aria-label="Next story"
               >›</button>
             </div>
@@ -2191,7 +2660,8 @@ function App() {
             )}
           </section>
         </div>
-      )}
+        );
+      })()}
 
       {commentPost && (
         <div className="comment-dialog-backdrop" role="dialog" aria-modal="true" aria-label={`Comments on ${commentPost.username}'s post`}

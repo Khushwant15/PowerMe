@@ -65,11 +65,17 @@ public class UserService {
 
     public synchronized RegistrationOtpResponse register(RegisterRequest request) {
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        String username = request.getUsername().trim();
+        String fullName = request.getFullName().trim();
+        String phoneNumber = request.getPhoneNumber().trim();
 
-        ensureContactDetailsAvailable(email, request.getPhoneNumber());
-        if (userRepository.existsByUsername(request.getUsername())) {
-            throw new ResourceAlreadyExistsException("This username is already in use. Please choose a different username.");
-        }
+        request.setEmail(email);
+        request.setUsername(username);
+        request.setFullName(fullName);
+        request.setPhoneNumber(phoneNumber);
+
+        ensureContactDetailsAvailable(email, phoneNumber);
+        ensureUsernameAvailable(username, email);
 
         Instant now = Instant.now();
         PendingRegistration pending = pendingRegistrations.get(email);
@@ -82,7 +88,7 @@ public class UserService {
             pending.emailOtp = emailOtp;
             pending.expiresAt = sentAt.plusSeconds(REGISTRATION_OTP_TTL_SECONDS);
             pending.resendAvailableAt = sentAt.plusSeconds(REGISTRATION_OTP_RESEND_SECONDS);
-            return registrationOtpResponse("A new email verification code was sent", email, request.getPhoneNumber());
+            return registrationOtpResponse("A new email verification code was sent", email, phoneNumber);
         }
 
         String emailOtp = createOtp();
@@ -96,7 +102,7 @@ public class UserService {
                 sentAt.plusSeconds(REGISTRATION_OTP_RESEND_SECONDS)
         ));
 
-        return registrationOtpResponse("Email verification code sent", email, request.getPhoneNumber());
+        return registrationOtpResponse("Email verification code sent", email, phoneNumber);
     }
 
     public synchronized RegistrationOtpResponse resendRegistrationOtp(String requestedEmail) {
@@ -131,16 +137,15 @@ public class UserService {
             throw new InvalidCredentialsException("Invalid email OTP");
         }
 
+        String username = pending.request.getUsername().trim();
         ensureContactDetailsAvailable(email, pending.request.getPhoneNumber());
-        if (userRepository.existsByUsername(pending.request.getUsername())) {
-            throw new ResourceAlreadyExistsException("This username is already in use. Please choose a different username.");
-        }
+        ensureUsernameAvailable(username, email);
 
         User user = User.builder()
-                .fullName(pending.request.getFullName())
-                .username(pending.request.getUsername())
+                .fullName(pending.request.getFullName().trim())
+                .username(username)
                 .email(email)
-                .phoneNumber(pending.request.getPhoneNumber())
+                .phoneNumber(pending.request.getPhoneNumber().trim())
                 .dateOfBirth(pending.request.getDateOfBirth())
                 .password(passwordEncoder.encode(pending.request.getPassword()))
                 .build();
@@ -180,6 +185,26 @@ public class UserService {
             throw new ResponseStatusException(
                     HttpStatus.TOO_MANY_REQUESTS,
                     "Please wait " + secondsRemaining + " seconds before requesting another verification code.");
+        }
+    }
+
+    private void ensureUsernameAvailable(String username, String excludeEmail) {
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("Username is required.");
+        }
+        String trimmedUsername = username.trim();
+        if (userRepository.existsByUsernameIgnoreCase(trimmedUsername)) {
+            throw new ResourceAlreadyExistsException("This username is already in use. Please choose a different username.");
+        }
+        Instant now = Instant.now();
+        boolean reservedByPending = pendingRegistrations.entrySet().stream()
+                .filter(entry -> excludeEmail == null || !entry.getKey().equalsIgnoreCase(excludeEmail))
+                .map(entry -> entry.getValue())
+                .anyMatch(pending -> now.isBefore(pending.expiresAt)
+                        && pending.request.getUsername() != null
+                        && pending.request.getUsername().trim().equalsIgnoreCase(trimmedUsername));
+        if (reservedByPending) {
+            throw new ResourceAlreadyExistsException("This username is already in use. Please choose a different username.");
         }
     }
 
@@ -242,9 +267,8 @@ public class UserService {
 
         if (username != null && !username.isBlank()) {
             String trimmedUsername = username.trim();
-            if (!trimmedUsername.equals(user.getUsername())
-                    && userRepository.existsByUsername(trimmedUsername)) {
-                throw new ResourceAlreadyExistsException("Username already exists");
+            if (!trimmedUsername.equalsIgnoreCase(user.getUsername())) {
+                ensureUsernameAvailable(trimmedUsername, user.getEmail());
             }
             user.setUsername(trimmedUsername);
         }
@@ -321,7 +345,7 @@ public class UserService {
         } else if (identifier.startsWith("+") || identifier.matches("[0-9]+")) {
             optionalUser = userRepository.findByPhoneNumber(identifier);
         } else {
-            optionalUser = userRepository.findByUsername(identifier);
+            optionalUser = userRepository.findByUsernameIgnoreCase(identifier);
         }
 
         if (optionalUser.isEmpty()) {
