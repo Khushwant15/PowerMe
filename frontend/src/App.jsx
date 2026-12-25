@@ -99,6 +99,8 @@ function App() {
   const [resetEmail, setResetEmail] = useState("");
   const [resetOtp, setResetOtp] = useState("");
   const [resetNewPassword, setResetNewPassword] = useState("");
+  const [authInputsUnlocked, setAuthInputsUnlocked] = useState(false);
+  const [authFormKey, setAuthFormKey] = useState(() => Math.random().toString(36).slice(2));
   const [content, setContent] = useState("");
   const [photo, setPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState("");
@@ -175,6 +177,81 @@ function App() {
   const [deletingPosts, setDeletingPosts] = useState([]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const unreadMessageCount = messageConversations.reduce((total, conversation) => {
+    const count = Number(conversation.unreadCount);
+    return total + (Number.isFinite(count) ? Math.max(0, count) : 0);
+  }, 0);
+
+  const clearAuthForms = useCallback(() => {
+    setAuthInputsUnlocked(false);
+    setAuthFormKey(Math.random().toString(36).slice(2));
+    setIdentifier("");
+    setEmail("");
+    setPassword("");
+    setFullName("");
+    setUsername("");
+    setPhoneCountryCode("");
+    setPhoneNumber("");
+    setDateOfBirth("");
+    setEmailOtp("");
+    setRegistrationPending(false);
+    setOtpExpiresSeconds(0);
+    setOtpResendSeconds(0);
+    setOtpResending(false);
+    setResetMode(false);
+    setResetStep("email");
+    setResetEmail("");
+    setResetOtp("");
+    setResetNewPassword("");
+  }, []);
+
+  function switchAuthMode(nextMode) {
+    clearAuthForms();
+    setAuthMode(nextMode);
+    setError("");
+    setMessage("");
+  }
+
+  useEffect(() => {
+    const handlePageShow = (event) => {
+      if (!token || event.persisted) clearAuthForms();
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, [clearAuthForms, token]);
+
+  useEffect(() => {
+    if (!token) {
+      setMessageConversations([]);
+      return undefined;
+    }
+
+    let active = true;
+    let refreshInFlight = false;
+    const refreshUnreadMessages = async () => {
+      if (refreshInFlight) return;
+      refreshInFlight = true;
+      try {
+        const response = await fetch(`${API_BASE_URL}/messages/conversations`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return;
+        const data = await response.json().catch(() => []);
+        if (active) setMessageConversations(Array.isArray(data) ? data : []);
+      } catch {
+        // Keep the last known unread count if a background refresh is unavailable.
+      } finally {
+        refreshInFlight = false;
+      }
+    };
+
+    refreshUnreadMessages();
+    const timer = window.setInterval(refreshUnreadMessages, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [token]);
 
   useEffect(() => {
     if (!registrationPending) return undefined;
@@ -730,6 +807,7 @@ function App() {
     event.target.value = "";
     if (!image) return;
     if (!token) {
+      clearAuthForms();
       setAuthMode("login");
       setError("Log in to share a story.");
       return;
@@ -818,7 +896,8 @@ function App() {
 
       sessionStorage.setItem("powermeToken", receivedToken);
       setToken(receivedToken);
-      setPassword("");
+      clearAuthForms();
+      setAuthMode("login");
       setMessage("Welcome back to PowerMe.");
       window.setTimeout(() => setMessage((current) => current === "Welcome back to PowerMe." ? "" : current), 2800);
     } catch (err) {
@@ -867,12 +946,7 @@ function App() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || data.error || "Could not reset password.");
 
-      setResetMode(false);
-      setResetStep("email");
-      setResetEmail("");
-      setResetOtp("");
-      setResetNewPassword("");
-      setIdentifier(resetEmail);
+      clearAuthForms();
       setAuthMode("login");
       setMessage("Password reset successfully. You can now log in.");
     } catch (err) {
@@ -988,12 +1062,8 @@ function App() {
         throw verificationError;
       }
 
-      setPassword("");
-      setRegistrationPending(false);
-      setOtpExpiresSeconds(0);
-      setOtpResendSeconds(0);
+      clearAuthForms();
       setAuthMode("login");
-      setIdentifier(email);
       setMessage("Account created and verified successfully. You can now log in.");
     } catch (err) {
       if (err.status === 409) {
@@ -1082,6 +1152,9 @@ function App() {
   function handleLogout() {
     sessionStorage.removeItem("powermeToken");
     setToken("");
+    setProfile(null);
+    setProfileUsername("");
+    setProfileBio("");
     setProfileMenuOpen(false);
     setMessagesPanelOpen(false);
     setMessageConversations([]);
@@ -1091,6 +1164,10 @@ function App() {
     setDirectMessageError("");
     
     setProfilePageOpen(false);
+    setViewedProfile(null);
+    setProfilePosts([]);
+    setFollowListDialog(null);
+    setFollowListUsers([]);
     setSelectedProfilePostId(null);
     setCoursesPanelOpen(false);
     setCoursesNotice("");
@@ -1098,6 +1175,9 @@ function App() {
     setPowerliftingProfile(null);
     setPlError("");
     closeStoryViewer();
+    clearAuthForms();
+    setAuthMode("login");
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`);
     setMessage("You have logged out.");
     setError("");
   }
@@ -1750,14 +1830,14 @@ function App() {
                 <button
                   type="button"
                   className={authMode === "login" ? "active" : ""}
-                  onClick={() => setAuthMode("login")}
+                  onClick={() => switchAuthMode("login")}
                 >
                   Log in
                 </button>
                 <button
                   type="button"
                   className={authMode === "register" ? "active" : ""}
-                  onClick={() => setAuthMode("register")}
+                  onClick={() => switchAuthMode("register")}
                 >
                   Create account
                 </button>
@@ -1771,15 +1851,15 @@ function App() {
                         <h2>Reset password</h2>
                         <p>Enter your registered email to receive an OTP.</p>
                       </div>
-                      <form className="login-form" onSubmit={handleForgotPassword}>
+                      <form key={`reset-email-${authFormKey}`} className="login-form" autoComplete="off" onSubmit={handleForgotPassword}>
                         <label>
                           Email
-                          <input type="email" value={resetEmail} onChange={(event) => setResetEmail(event.target.value)} placeholder="Enter your registered email" required />
+                          <input type="email" name={`reset_email_${authFormKey}`} value={resetEmail} onChange={(event) => setResetEmail(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="Enter your registered email" autoComplete="off" required />
                         </label>
                         <button className="primary-button" type="submit" disabled={loginLoading}>
                           {loginLoading ? "Sending OTP..." : "Send reset OTP"}
                         </button>
-                        <button type="button" className="text-button" onClick={() => setResetMode(false)}>Back to login</button>
+                        <button type="button" className="text-button" onClick={() => { clearAuthForms(); setError(""); setMessage(""); }}>Back to login</button>
                       </form>
                     </>
                   ) : (
@@ -1788,19 +1868,19 @@ function App() {
                         <h2>Enter reset OTP</h2>
                         <p>Check {resetEmail} for the 6-digit code.</p>
                       </div>
-                      <form className="login-form" onSubmit={handleResetPassword}>
+                      <form key={`reset-otp-${authFormKey}`} className="login-form" autoComplete="off" onSubmit={handleResetPassword}>
                         <label>
                           OTP
-                          <input type="text" value={resetOtp} onChange={(event) => setResetOtp(event.target.value)} placeholder="6-digit OTP" maxLength={6} pattern="[0-9]{6}" required />
+                          <input type="text" name={`reset_otp_${authFormKey}`} value={resetOtp} onChange={(event) => setResetOtp(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="6-digit OTP" maxLength={6} pattern="[0-9]{6}" autoComplete="off" required />
                         </label>
                         <label>
                           New password
-                          <input type="password" value={resetNewPassword} onChange={(event) => setResetNewPassword(event.target.value)} placeholder="At least 8 characters" minLength={8} required />
+                          <input type="password" name={`reset_password_${authFormKey}`} value={resetNewPassword} onChange={(event) => setResetNewPassword(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="At least 8 characters" minLength={8} autoComplete="off" required />
                         </label>
                         <button className="primary-button" type="submit" disabled={loginLoading}>
                           {loginLoading ? "Resetting..." : "Reset password"}
                         </button>
-                        <button type="button" className="text-button" onClick={() => setResetStep("email")}>Use another email</button>
+                        <button type="button" className="text-button" onClick={() => { setResetEmail(""); setResetOtp(""); setResetNewPassword(""); setResetStep("email"); setError(""); setMessage(""); }}>Use another email</button>
                       </form>
                     </>
                   )
@@ -1811,34 +1891,34 @@ function App() {
                       <p>Use your existing PowerMe account.</p>
                     </div>
 
-                    <form className="login-form" onSubmit={handleLogin}>
+                    <form key={`login-${authFormKey}`} className="login-form" autoComplete="off" onSubmit={handleLogin}>
                       <label>
                         Email, username or phone
-                        <input type="text" value={identifier} onChange={(event) => setIdentifier(event.target.value)} placeholder="Enter email, username or phone number" autoComplete="username" required />
+                        <input type="text" name={`login_identifier_${authFormKey}`} value={identifier} onChange={(event) => setIdentifier(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="Enter email, username or phone number" autoComplete="off" required />
                       </label>
                       <label>
                         Password
-                        <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" autoComplete="current-password" required />
+                        <input type="password" name={`login_password_${authFormKey}`} value={password} onChange={(event) => setPassword(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="Enter your password" autoComplete="off" required />
                       </label>
                       <button className="primary-button" type="submit" disabled={loginLoading}>
                         {loginLoading ? "Logging in..." : "Log in"}
                       </button>
-                      <button type="button" className="text-button" onClick={() => setResetMode(true)}>Forgot password?</button>
+                      <button type="button" className="text-button" onClick={() => { clearAuthForms(); setResetMode(true); setError(""); setMessage(""); }}>Forgot password?</button>
                     </form>
                   </>
                 )
               ) : (
                 <>
-                  <div className={`section-heading${registrationPending ? " verification-heading" : ""}`}>
+                  <div className={`section-heading${registrationPending ? " verification-heading" : authMode === "register" ? " registration-heading" : ""}`}>
                     <h2>{registrationPending ? "Verify your email" : "Create a PowerMe account"}</h2>
                     <p>{registrationPending ? `Enter the 6-digit code sent to ${email}.` : "Register, then use your email and password to log in."}</p>
                   </div>
 
                   {!registrationPending ? (
-                    <form className="login-form" onSubmit={handleRegister}>
-                      <label>Full name<input type="text" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your full name" required /></label>
-                      <label>Username<input type="text" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Choose a username" required /></label>
-                      <label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Enter your email" autoComplete="email" required /></label>
+                    <form key={`register-${authFormKey}`} className="login-form" autoComplete="off" onSubmit={handleRegister}>
+                      <label>Full name<input type="text" name={`register_name_${authFormKey}`} value={fullName} onChange={(event) => setFullName(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="Your full name" autoComplete="off" required /></label>
+                      <label>Username<input type="text" name={`register_username_${authFormKey}`} value={username} onChange={(event) => setUsername(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="Choose a username" autoComplete="off" required /></label>
+                      <label>Email<input type="email" name={`register_email_${authFormKey}`} value={email} onChange={(event) => setEmail(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="Enter your email" autoComplete="off" required /></label>
                       <div className="phone-field">
                         <label htmlFor="register-phone-number">Phone number</label>
                         <div className="phone-input-row">
@@ -1848,6 +1928,7 @@ function App() {
                             value={phoneCountryCode}
                             onChange={(event) => setPhoneCountryCode(event.target.value)}
                             aria-label="Country code"
+                            autoComplete="off"
                             required
                           >
                             <option value="" disabled>Code</option>
@@ -1862,24 +1943,26 @@ function App() {
                             type="tel"
                             value={phoneNumber}
                             onChange={(event) => setPhoneNumber(event.target.value)}
+                            onFocus={() => setAuthInputsUnlocked(true)}
+                            readOnly={!authInputsUnlocked}
                             placeholder="9876543210"
-                            autoComplete="tel-national"
+                            autoComplete="off"
                             required
                           />
                         </div>
                       </div>
-                      <label>Date of birth<input type="date" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} max={new Date().toISOString().split("T")[0]} required /></label>
-                      <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Create a password (8+ characters)" autoComplete="new-password" minLength={8} required /></label>
+                      <label>Date of birth<input type="date" name={`register_dob_${authFormKey}`} value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} max={new Date().toISOString().split("T")[0]} autoComplete="off" required /></label>
+                      <label>Password<input type="password" name={`register_password_${authFormKey}`} value={password} onChange={(event) => setPassword(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="Create a password (8+ characters)" autoComplete="off" minLength={8} required /></label>
                       <button className="primary-button" type="submit" disabled={loginLoading}>
                         {loginLoading ? "Sending OTPs..." : "Send verification OTPs"}
                       </button>
                     </form>
                   ) : (
-                    <form className="login-form" onSubmit={handleVerifyRegistration}>
+                    <form key={`register-otp-${authFormKey}`} className="login-form" autoComplete="off" onSubmit={handleVerifyRegistration}>
                       <div className="otp-entry-group">
                         <label htmlFor="registration-email-otp">Email OTP</label>
                         <div className="otp-input-shell">
-                          <input id="registration-email-otp" className="otp-code-input" type="text" value={emailOtp} onChange={(event) => setEmailOtp(event.target.value)} placeholder="6-digit email OTP" maxLength={6} pattern="[0-9]{6}" required />
+                          <input id="registration-email-otp" name={`registration_otp_${authFormKey}`} className="otp-code-input" type="text" value={emailOtp} onChange={(event) => setEmailOtp(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="6-digit email OTP" maxLength={6} pattern="[0-9]{6}" autoComplete="off" required />
                           <button type="button" className="otp-inline-resend" onClick={handleResendRegistrationOtp} disabled={otpResending || otpResendSeconds > 0}>
                             {otpResending ? "Sending..." : otpResendSeconds > 0 ? `Resend in ${otpResendSeconds}s` : "Resend code"}
                           </button>
@@ -1890,6 +1973,18 @@ function App() {
                       </div>
                       <button className="primary-button" type="submit" disabled={loginLoading || otpExpiresSeconds <= 0}>
                         {loginLoading ? "Verifying..." : "Verify OTP"}
+                      </button>
+                      <button
+                        type="button"
+                        className="text-button registration-restart-button"
+                        onClick={() => {
+                          clearAuthForms();
+                          setAuthMode("register");
+                          setError("");
+                          setMessage("");
+                        }}
+                      >
+                        Start over
                       </button>
                     </form>
                   )}
@@ -2036,8 +2131,18 @@ function App() {
         )}
       </main>
       {token && <div className="side-action-stack">
-        <button type="button" className="side-messages-button" onClick={openMessagesPanel} aria-label="Open messages">
+        <button
+          type="button"
+          className={`side-messages-button${unreadMessageCount > 0 ? " has-unread-messages" : ""}`}
+          onClick={openMessagesPanel}
+          aria-label={unreadMessageCount > 0 ? `Open messages, ${unreadMessageCount} unread` : "Open messages"}
+        >
           <span aria-hidden="true">✉</span><span>Messages</span>
+          {unreadMessageCount > 0 && (
+            <span className="side-message-unread-badge" aria-live="polite">
+              +{unreadMessageCount > 99 ? "99+" : unreadMessageCount}
+            </span>
+          )}
         </button>
         <button type="button" className="side-courses-button" onClick={openCoursesPanel} aria-label="Open courses">
           <span aria-hidden="true">◎</span><span>Courses</span>
@@ -2282,7 +2387,17 @@ function App() {
                 </div>
                 <form className="message-compose" onSubmit={handleSendDirectMessage}>
                   <textarea value={directMessageDraft} onChange={(event) => setDirectMessageDraft(event.target.value)} placeholder="Write a message…" maxLength={2000} rows={1} required aria-label="Write a message" />
-                  <button type="submit" disabled={messageSending || !directMessageDraft.trim()}>{messageSending ? "Sending…" : "Send"}</button>
+                  <button
+                    type="submit"
+                    disabled={messageSending || !directMessageDraft.trim()}
+                    aria-label={messageSending ? "Sending message" : "Send message"}
+                    title={messageSending ? "Sending message" : "Send message"}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m22 2-7 20-4-9-9-4Z" />
+                      <path d="M22 2 11 13" />
+                    </svg>
+                  </button>
                 </form>
               </>}
             </section>
