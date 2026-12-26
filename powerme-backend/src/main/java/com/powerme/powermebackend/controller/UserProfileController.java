@@ -8,12 +8,14 @@ import com.powerme.powermebackend.entity.UserFollow;
 import com.powerme.powermebackend.repository.PostRepository;
 import com.powerme.powermebackend.repository.UserFollowRepository;
 import com.powerme.powermebackend.repository.UserRepository;
+import com.powerme.powermebackend.service.NotificationService;
 import com.powerme.powermebackend.service.UserService;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -27,13 +29,16 @@ public class UserProfileController {
     private final UserRepository userRepository;
     private final UserFollowRepository followRepository;
     private final PostRepository postRepository;
+    private final NotificationService notificationService;
 
     public UserProfileController(UserService userService, UserRepository userRepository,
-                                 UserFollowRepository followRepository, PostRepository postRepository) {
+                                 UserFollowRepository followRepository, PostRepository postRepository,
+                                 NotificationService notificationService) {
         this.userService = userService;
         this.userRepository = userRepository;
         this.followRepository = followRepository;
         this.postRepository = postRepository;
+        this.notificationService = notificationService;
     }
 
     @GetMapping("/search")
@@ -75,13 +80,16 @@ public class UserProfileController {
     }
 
     @PostMapping("/{userId}/follow")
+    @Transactional
     public ResponseEntity<Void> followUser(@PathVariable Long userId, Authentication authentication) {
         User follower = userRepository.findByEmail(authentication.getName()).orElseThrow();
         User followed = userRepository.findById(userId).orElse(null);
         if (followed == null) return ResponseEntity.notFound().build();
         if (follower.getId().equals(userId)) return ResponseEntity.badRequest().build();
-        if (!followRepository.existsByFollowerIdAndFollowedId(follower.getId(), userId))
+        if (!followRepository.existsByFollowerIdAndFollowedId(follower.getId(), userId)) {
             followRepository.save(new UserFollow(follower, followed, LocalDateTime.now()));
+            notificationService.create(followed, follower, "FOLLOW", null, null);
+        }
         return ResponseEntity.noContent().build();
     }
 

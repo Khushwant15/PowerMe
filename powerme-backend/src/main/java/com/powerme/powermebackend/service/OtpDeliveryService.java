@@ -1,20 +1,31 @@
 package com.powerme.powermebackend.service;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.core.task.TaskExecutor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
 public class OtpDeliveryService {
 
+    private static final Logger logger = LoggerFactory.getLogger(OtpDeliveryService.class);
+
     private final JavaMailSender mailSender;
+    private final TaskExecutor otpMailExecutor;
 
     @Value("${spring.mail.username:}")
     private String mailUsername;
 
-    public OtpDeliveryService(JavaMailSender mailSender) {
+    public OtpDeliveryService(
+            JavaMailSender mailSender,
+            @Qualifier("otpMailExecutor") TaskExecutor otpMailExecutor
+    ) {
         this.mailSender = mailSender;
+        this.otpMailExecutor = otpMailExecutor;
     }
 
     public void sendEmailOtp(String email, String otp) {
@@ -22,6 +33,10 @@ public class OtpDeliveryService {
             throw new IllegalStateException("GMAIL_USERNAME is not configured");
         }
 
+        otpMailExecutor.execute(() -> deliverEmailOtp(email, otp));
+    }
+
+    private void deliverEmailOtp(String email, String otp) {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(mailUsername);
         message.setTo(email);
@@ -31,12 +46,9 @@ public class OtpDeliveryService {
         try {
             mailSender.send(message);
         } catch (org.springframework.mail.MailAuthenticationException ex) {
-            throw new IllegalStateException(
-                    "Gmail rejected the SMTP credentials. Enable 2-Step Verification and use a 16-character Gmail App Password",
-                    ex
-            );
+            logger.error("Email OTP delivery failed because Gmail rejected the SMTP credentials.", ex);
         } catch (org.springframework.mail.MailException ex) {
-            throw new IllegalStateException("Email OTP could not be sent: " + ex.getMessage(), ex);
+            logger.error("Email OTP delivery failed.", ex);
         }
     }
 }

@@ -25,6 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,6 +36,11 @@ public class UserService {
 
     private static final long REGISTRATION_OTP_TTL_SECONDS = 300;
     private static final long REGISTRATION_OTP_RESEND_SECONDS = 30;
+    private static final int OTP_FAILED_ATTEMPTS_LIMIT = 7;
+    private static final long OTP_FAILURE_WINDOW_SECONDS = 3600;
+    private static final long OTP_LOCKOUT_SECONDS = 3600;
+    private static final String REGISTRATION_OTP_PURPOSE = "registration";
+    private static final String PASSWORD_RESET_OTP_PURPOSE = "password-reset";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -44,6 +51,7 @@ public class UserService {
 
     private final ConcurrentHashMap<String, PendingRegistration> pendingRegistrations = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ResetOtp> pendingPasswordResets = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, OtpAttemptState> otpFailureAttempts = new ConcurrentHashMap<>();
     private final SecureRandom secureRandom = new SecureRandom();
 
     public UserService(UserRepository userRepository,
@@ -74,6 +82,7 @@ public class UserService {
         request.setFullName(fullName);
         request.setPhoneNumber(phoneNumber);
 
+        ensureOtpNotBlocked(REGISTRATION_OTP_PURPOSE, email);
         ensureContactDetailsAvailable(email, phoneNumber);
         ensureUsernameAvailable(username, email);
 
@@ -88,7 +97,7 @@ public class UserService {
             pending.emailOtp = emailOtp;
             pending.expiresAt = sentAt.plusSeconds(REGISTRATION_OTP_TTL_SECONDS);
             pending.resendAvailableAt = sentAt.plusSeconds(REGISTRATION_OTP_RESEND_SECONDS);
-            return registrationOtpResponse("A new email verification code was sent", email, phoneNumber);
+            return registrationOtpResponse("A new verification email is on its way", email, phoneNumber);
         }
 
         String emailOtp = createOtp();
@@ -102,11 +111,12 @@ public class UserService {
                 sentAt.plusSeconds(REGISTRATION_OTP_RESEND_SECONDS)
         ));
 
-        return registrationOtpResponse("Email verification code sent", email, phoneNumber);
+        return registrationOtpResponse("Your verification email is on its way", email, phoneNumber);
     }
 
     public synchronized RegistrationOtpResponse resendRegistrationOtp(String requestedEmail) {
         String email = requestedEmail.trim().toLowerCase(Locale.ROOT);
+        ensureOtpNotBlocked(REGISTRATION_OTP_PURPOSE, email);
         PendingRegistration pending = pendingRegistrations.get(email);
         if (pending == null) {
             throw new InvalidCredentialsException("Your verification session expired. Start registration again.");
@@ -119,11 +129,12 @@ public class UserService {
         pending.emailOtp = emailOtp;
         pending.expiresAt = sentAt.plusSeconds(REGISTRATION_OTP_TTL_SECONDS);
         pending.resendAvailableAt = sentAt.plusSeconds(REGISTRATION_OTP_RESEND_SECONDS);
-        return registrationOtpResponse("A new email verification code was sent", email, pending.request.getPhoneNumber());
+        return registrationOtpResponse("A new verification email is on its way", email, pending.request.getPhoneNumber());
     }
 
     public synchronized RegisterResponse verifyRegistration(VerifyRegistrationRequest request) {
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        ensureOtpNotBlocked(REGISTRATION_OTP_PURPOSE, email);
         PendingRegistration pending = pendingRegistrations.get(email);
 
         if (pending == null) {
@@ -134,6 +145,8 @@ public class UserService {
         }
 
         if (!pending.emailOtp.equals(request.getEmailOtp())) {
+            Instant blockedUntil = recordFailedOtp(REGISTRATION_OTP_PURPOSE, email);
+            if (blockedUntil != null) throwOtpBlocked(blockedUntil);
             throw new InvalidCredentialsException("Invalid email OTP");
         }
 
@@ -152,6 +165,7 @@ public class UserService {
 
         User savedUser = userRepository.save(user);
         pendingRegistrations.remove(email);
+        otpFailureAttempts.remove(otpAttemptKey(REGISTRATION_OTP_PURPOSE, email));
 
         return RegisterResponse.builder()
                 .id(savedUser.getId())
@@ -164,6 +178,59 @@ public class UserService {
 
     private String createOtp() {
         return String.format("%06d", secureRandom.nextInt(1_000_000));
+    }
+
+    private void ensureOtpNotBlocked(String purpose, String email) {
+        String key = otpAttemptKey(purpose, email);
+        Instant now = Instant.now();
+        OtpAttemptState state = otpFailureAttempts.computeIfPresent(key, (ignored, current) -> {
+            if (current.blockedUntil() != null) {
+                return now.isBefore(current.blockedUntil()) ? current : null;
+            }
+            Instant cutoff = now.minusSeconds(OTP_FAILURE_WINDOW_SECONDS);
+            List<Instant> recentFailures = current.failedAt().stream()
+                    .filter(failedAt -> failedAt.isAfter(cutoff))
+                    .toList();
+            return recentFailures.isEmpty() ? null : new OtpAttemptState(recentFailures, null);
+        });
+        if (state != null && state.blockedUntil() != null) throwOtpBlocked(state.blockedUntil());
+    }
+
+    private Instant recordFailedOtp(String purpose, String email) {
+        String key = otpAttemptKey(purpose, email);
+        Instant now = Instant.now();
+        Instant cutoff = now.minusSeconds(OTP_FAILURE_WINDOW_SECONDS);
+        OtpAttemptState updated = otpFailureAttempts.compute(key, (ignored, current) -> {
+            if (current != null && current.blockedUntil() != null && now.isBefore(current.blockedUntil())) {
+                return current;
+            }
+
+            List<Instant> recentFailures = current == null
+                    ? new ArrayList<>()
+                    : new ArrayList<>(current.failedAt().stream()
+                            .filter(failedAt -> failedAt.isAfter(cutoff))
+                            .toList());
+            recentFailures.add(now);
+            if (recentFailures.size() >= OTP_FAILED_ATTEMPTS_LIMIT) {
+                return new OtpAttemptState(List.of(), now.plusSeconds(OTP_LOCKOUT_SECONDS));
+            }
+            return new OtpAttemptState(List.copyOf(recentFailures), null);
+        });
+        return updated.blockedUntil() != null && now.isBefore(updated.blockedUntil())
+                ? updated.blockedUntil()
+                : null;
+    }
+
+    private String otpAttemptKey(String purpose, String email) {
+        return purpose + ":" + email;
+    }
+
+    private void throwOtpBlocked(Instant blockedUntil) {
+        long secondsRemaining = Math.max(1, Duration.between(Instant.now(), blockedUntil).toSeconds() + 1);
+        long minutesRemaining = Math.max(1, (secondsRemaining + 59) / 60);
+        throw new ResponseStatusException(
+                HttpStatus.TOO_MANY_REQUESTS,
+                "Too many incorrect OTP attempts. Try again in " + minutesRemaining + " minutes.");
     }
 
     private RegistrationOtpResponse registrationOtpResponse(String message, String email, String phoneNumber) {
@@ -298,6 +365,7 @@ public class UserService {
 
     public void requestPasswordReset(ForgotPasswordRequest request) {
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        ensureOtpNotBlocked(PASSWORD_RESET_OTP_PURPOSE, email);
         if (userRepository.findByEmail(email).isEmpty()) {
             throw new InvalidCredentialsException("No account found with that email");
         }
@@ -309,6 +377,7 @@ public class UserService {
 
     public void resetPassword(ResetPasswordRequest request) {
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        ensureOtpNotBlocked(PASSWORD_RESET_OTP_PURPOSE, email);
         ResetOtp reset = pendingPasswordResets.get(email);
 
         if (reset == null || Instant.now().isAfter(reset.expiresAt)) {
@@ -316,6 +385,8 @@ public class UserService {
             throw new InvalidCredentialsException("Password reset OTP expired or not found");
         }
         if (!reset.otp.equals(request.getOtp())) {
+            Instant blockedUntil = recordFailedOtp(PASSWORD_RESET_OTP_PURPOSE, email);
+            if (blockedUntil != null) throwOtpBlocked(blockedUntil);
             throw new InvalidCredentialsException("Invalid password reset OTP");
         }
 
@@ -324,6 +395,7 @@ public class UserService {
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
         pendingPasswordResets.remove(email);
+        otpFailureAttempts.remove(otpAttemptKey(PASSWORD_RESET_OTP_PURPOSE, email));
     }
 
     // ========================= LOGIN =========================
@@ -378,6 +450,8 @@ public class UserService {
             this.expiresAt = expiresAt;
         }
     }
+
+    private record OtpAttemptState(List<Instant> failedAt, Instant blockedUntil) {}
 
     private static class PendingRegistration {
         private RegisterRequest request;

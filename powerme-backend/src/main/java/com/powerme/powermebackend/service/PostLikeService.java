@@ -18,14 +18,17 @@ public class PostLikeService {
     private final PostLikeRepository postLikeRepository;
     private final PostRepository postRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     public PostLikeService(
             PostLikeRepository postLikeRepository,
             PostRepository postRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            NotificationService notificationService) {
         this.postLikeRepository = postLikeRepository;
         this.postRepository = postRepository;
         this.userRepository = userRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -50,6 +53,7 @@ public class PostLikeService {
                 new PostLike(post, user, LocalDateTime.now());
 
         postLikeRepository.save(postLike);
+        notificationService.create(post.getUser(), user, "LIKE", post.getId(), null);
 
         return postLikeRepository.countByPostId(postId);
     }

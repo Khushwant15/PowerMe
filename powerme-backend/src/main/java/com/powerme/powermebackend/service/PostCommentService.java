@@ -20,13 +20,16 @@ public class PostCommentService {
     private final PostCommentRepository postCommentRepository;
     private final PostRepository postRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     public PostCommentService(PostCommentRepository postCommentRepository,
                               PostRepository postRepository,
-                              UserRepository userRepository) {
+                              UserRepository userRepository,
+                              NotificationService notificationService) {
         this.postCommentRepository = postCommentRepository;
         this.postRepository = postRepository;
         this.userRepository = userRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -44,6 +47,7 @@ public class PostCommentService {
         );
 
         PostComment saved = postCommentRepository.save(comment);
+        notificationService.create(post.getUser(), user, "COMMENT", post.getId(), saved.getContent());
         return toResponse(saved);
     }
 

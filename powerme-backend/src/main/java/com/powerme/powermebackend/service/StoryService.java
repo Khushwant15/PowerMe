@@ -10,6 +10,7 @@ import com.powerme.powermebackend.repository.StoryViewRepository;
 import com.powerme.powermebackend.repository.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -46,6 +47,18 @@ public class StoryService {
                 .toList();
     }
 
+    @Scheduled(fixedDelay = 60_000L, initialDelay = 0L)
+    @Transactional
+    public void deleteExpiredStories() {
+        List<Long> expiredStoryIds = storyRepository.findExpiredStoryIds(LocalDateTime.now());
+        if (expiredStoryIds.isEmpty()) {
+            return;
+        }
+
+        storyViewRepository.deleteAllByStoryIds(expiredStoryIds);
+        storyRepository.deleteAllByIdInBatch(expiredStoryIds);
+    }
+
     @Transactional
     public StoryResponse createStory(byte[] imageData, String contentType, String email) {
         User user = userRepository.findByEmail(email)
@@ -60,7 +73,7 @@ public class StoryService {
     public Story getActiveStoryOrThrow(Long storyId) {
         return storyRepository.findById(storyId)
                 .filter(item -> item.getExpiresAt().isAfter(LocalDateTime.now()) && item.getImageData() != null)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Story not found."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vibe not found."));
     }
 
     @Transactional
@@ -90,7 +103,7 @@ public class StoryService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
 
         if (!story.getUser().getId().equals(currentUser.getId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only see who watched your own stories.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only see who watched your own Vibes.");
         }
 
         return storyViewRepository.findAllByStoryIdOrderByViewedAtDesc(storyId)
@@ -112,12 +125,12 @@ public class StoryService {
     @Transactional
     public void deleteStory(Long storyId, String email) {
         Story story = storyRepository.findById(storyId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Story not found."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vibe not found."));
         User currentUser = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
 
         if (!story.getUser().getId().equals(currentUser.getId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only delete your own stories.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only delete your own Vibes.");
         }
 
         storyViewRepository.deleteByStoryId(storyId);

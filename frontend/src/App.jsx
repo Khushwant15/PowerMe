@@ -65,10 +65,7 @@ function App() {
   const [posts, setPosts] = useState([]);
   const [stories, setStories] = useState([]);
   const [storyViewer, setStoryViewer] = useState(null);
-  const [seenStoryIds, setSeenStoryIds] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("powermeSeenStoryIds") || "[]"); }
-    catch { return []; }
-  });
+  const [seenStoryIds, setSeenStoryIds] = useState([]);
   const [storyUploading, setStoryUploading] = useState(false);
   const [storyMenuOpen, setStoryMenuOpen] = useState(false);
   const [deletingStories, setDeletingStories] = useState([]);
@@ -83,6 +80,7 @@ function App() {
   const [identifier, setIdentifier] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [phoneCountryCode, setPhoneCountryCode] = useState("");
@@ -93,7 +91,7 @@ function App() {
   const [otpExpiresSeconds, setOtpExpiresSeconds] = useState(0);
   const [otpResendSeconds, setOtpResendSeconds] = useState(0);
   const [otpResending, setOtpResending] = useState(false);
-  const [authMode, setAuthMode] = useState("login");
+  const [authMode, setAuthMode] = useState("register");
   const [resetMode, setResetMode] = useState(false);
   const [resetStep, setResetStep] = useState("email");
   const [resetEmail, setResetEmail] = useState("");
@@ -143,6 +141,10 @@ function App() {
   const [selectedProfilePostId, setSelectedProfilePostId] = useState(null);
   const [commentPost, setCommentPost] = useState(null);
   const [messagesPanelOpen, setMessagesPanelOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationsUnreadCount, setNotificationsUnreadCount] = useState(0);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [messageConversations, setMessageConversations] = useState([]);
   const [activeConversation, setActiveConversation] = useState(null);
   const [conversationMessages, setConversationMessages] = useState([]);
@@ -182,12 +184,61 @@ function App() {
     return total + (Number.isFinite(count) ? Math.max(0, count) : 0);
   }, 0);
 
+  const loadNotifications = useCallback(async (showLoading = false) => {
+    if (!token) return;
+    if (showLoading) setNotificationsLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/notifications`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) return;
+      const data = await response.json().catch(() => ({}));
+      if ((sessionStorage.getItem("powermeToken") || "") !== token) return;
+      setNotifications(Array.isArray(data.items) ? data.items : []);
+      setNotificationsUnreadCount(Math.max(0, Number(data.unreadCount) || 0));
+    } catch {
+      // Keep the last notification list when a background refresh is unavailable.
+    } finally {
+      setNotificationsLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) {
+      setNotifications([]);
+      setNotificationsUnreadCount(0);
+      setNotificationsOpen(false);
+      return undefined;
+    }
+
+    loadNotifications(true);
+    const timer = window.setInterval(loadNotifications, 15000);
+    return () => window.clearInterval(timer);
+  }, [loadNotifications, token]);
+
+  async function handleMarkNotificationsRead() {
+    if (!token || notificationsUnreadCount === 0) return;
+    try {
+      const response = await fetch(`${API_BASE_URL}/notifications/read`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error("Could not mark notifications as read.");
+      const readAt = new Date().toISOString();
+      setNotifications((current) => current.map((item) => ({ ...item, readAt: item.readAt || readAt })));
+      setNotificationsUnreadCount(0);
+    } catch (err) {
+      setError(err.message || "Could not mark notifications as read.");
+    }
+  }
+
   const clearAuthForms = useCallback(() => {
     setAuthInputsUnlocked(false);
     setAuthFormKey(Math.random().toString(36).slice(2));
     setIdentifier("");
     setEmail("");
     setPassword("");
+    setPasswordVisible(false);
     setFullName("");
     setUsername("");
     setPhoneCountryCode("");
@@ -309,9 +360,12 @@ function App() {
       });
       if (!response.ok) return;
       const data = await response.json();
+      if ((sessionStorage.getItem("powermeToken") || "") !== token) return;
       setStories(Array.isArray(data) ? data : []);
     } catch {
-      setStories([]);
+      if ((sessionStorage.getItem("powermeToken") || "") === token) {
+        setStories([]);
+      }
     }
   }, [token]);
 
@@ -358,7 +412,7 @@ function App() {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.ok) {
+      if (response.ok && (sessionStorage.getItem("powermeToken") || "") === token) {
         setStories((current) =>
           current.map((item) => (item.id === story.id ? { ...item, viewed: true } : item))
         );
@@ -391,7 +445,7 @@ function App() {
       });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(data.detail || data.message || "Unable to load story viewers.");
+        throw new Error(data.detail || data.message || "Unable to load Vibe viewers.");
       }
       const data = await response.json();
       const viewers = Array.isArray(data) ? data : [];
@@ -422,7 +476,7 @@ function App() {
       });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(data.detail || data.message || "Could not delete story.");
+        throw new Error(data.detail || data.message || "Could not delete Vibe.");
       }
 
       const deletedAuthor = storyViewer?.username;
@@ -430,7 +484,6 @@ function App() {
       setStories(remainingStories);
       setSeenStoryIds((current) => {
         const next = current.filter((id) => id !== storyId);
-        localStorage.setItem("powermeSeenStoryIds", JSON.stringify(next));
         return next;
       });
       setStoryMenuOpen(false);
@@ -446,7 +499,7 @@ function App() {
       } else {
         setStoryViewer(null);
       }
-      setMessage("Story deleted successfully.");
+      setMessage("Vibe deleted successfully.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -457,15 +510,45 @@ function App() {
   function markStorySeen(storyId) {
     setSeenStoryIds((current) => {
       if (current.includes(storyId)) return current;
-      const next = [...current, storyId];
-      localStorage.setItem("powermeSeenStoryIds", JSON.stringify(next));
-      return next;
+      return [...current, storyId];
     });
   }
 
   useEffect(() => {
+    setSeenStoryIds([]);
+    setStories([]);
+    setStoryViewer(null);
+  }, [token]);
+
+  useEffect(() => {
     loadStories();
   }, [loadStories]);
+
+  useEffect(() => {
+    const expirationTimes = stories
+      .map((story) => new Date(story.expiresAt).getTime())
+      .filter(Number.isFinite);
+    if (!expirationTimes.length) return undefined;
+
+    const nextExpiration = Math.min(...expirationTimes);
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      setStories((current) => current.filter((story) => {
+        const expiresAt = new Date(story.expiresAt).getTime();
+        return !Number.isFinite(expiresAt) || expiresAt > now;
+      }));
+
+      if (storyViewer && new Date(storyViewer.expiresAt).getTime() <= now) {
+        setStoryViewer(null);
+        setStoryMenuOpen(false);
+        setStoryViewersOpen(false);
+        setStoryViewers([]);
+        setStoryViewersError("");
+      }
+    }, Math.max(0, nextExpiration - Date.now()));
+
+    return () => window.clearTimeout(timer);
+  }, [stories, storyViewer]);
 
   useEffect(() => {
     if (profileSearchQuery.trim().length < 1) {
@@ -809,7 +892,7 @@ function App() {
     if (!token) {
       clearAuthForms();
       setAuthMode("login");
-      setError("Log in to share a story.");
+      setError("Log in to share a Vibe.");
       return;
     }
 
@@ -825,7 +908,7 @@ function App() {
       });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(data.detail || data.message || "Unable to upload story.");
+        throw new Error(data.detail || data.message || "Unable to upload Vibe.");
       }
       await loadStories();
     } catch (err) {
@@ -895,6 +978,9 @@ function App() {
       }
 
       sessionStorage.setItem("powermeToken", receivedToken);
+      setSeenStoryIds([]);
+      setStories([]);
+      setStoryViewer(null);
       setToken(receivedToken);
       clearAuthForms();
       setAuthMode("login");
@@ -920,7 +1006,7 @@ function App() {
         body: JSON.stringify({ email: resetEmail }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.message || data.error || "Could not send reset OTP.");
+      if (!response.ok) throw new Error(data.detail || data.message || data.error || "Could not send reset OTP.");
 
       setResetStep("otp");
       setMessage("Password reset OTP sent to your email.");
@@ -944,7 +1030,7 @@ function App() {
         body: JSON.stringify({ email: resetEmail, otp: resetOtp, newPassword: resetNewPassword }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.message || data.error || "Could not reset password.");
+      if (!response.ok) throw new Error(data.detail || data.message || data.error || "Could not reset password.");
 
       clearAuthForms();
       setAuthMode("login");
@@ -999,7 +1085,7 @@ function App() {
       setOtpExpiresSeconds(Number(data.expiresInSeconds) || 300);
       setOtpResendSeconds(Number(data.resendAfterSeconds) || 30);
       setMessage(
-        data.message || "Verification codes sent to your email and phone number."
+        data.message || "Your verification email is on its way."
       );
     } catch (err) {
       setError(err.message);
@@ -1034,7 +1120,7 @@ function App() {
       setEmailOtp("");
       setOtpExpiresSeconds(Number(data.expiresInSeconds) || 300);
       setOtpResendSeconds(Number(data.resendAfterSeconds) || 30);
-      setMessage(data.message || "A new verification code was sent.");
+      setMessage(data.message || "A new verification email is on its way.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -1057,7 +1143,7 @@ function App() {
 
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        const verificationError = new Error(data.message || data.error || "Verification failed.");
+        const verificationError = new Error(data.detail || data.message || data.error || "Verification failed.");
         verificationError.status = response.status;
         throw verificationError;
       }
@@ -1152,6 +1238,9 @@ function App() {
   function handleLogout() {
     sessionStorage.removeItem("powermeToken");
     setToken("");
+    setSeenStoryIds([]);
+    setStories([]);
+    setStoryViewer(null);
     setProfile(null);
     setProfileUsername("");
     setProfileBio("");
@@ -1507,6 +1596,61 @@ function App() {
               </div>
             </div>}
           </div>}
+          {token && <div className="notification-wrap">
+            <button
+              type="button"
+              className="notification-toggle"
+              aria-label={notificationsUnreadCount > 0 ? `Notifications, ${notificationsUnreadCount} unread` : "Notifications"}
+              aria-expanded={notificationsOpen}
+              onClick={() => {
+                const willOpen = !notificationsOpen;
+                setNotificationsOpen(willOpen);
+                if (willOpen) loadNotifications(true);
+              }}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+              </svg>
+              {notificationsUnreadCount > 0 && <span className="notification-badge">{notificationsUnreadCount > 99 ? "99+" : notificationsUnreadCount}</span>}
+            </button>
+            {notificationsOpen && <section className="notification-panel" aria-label="Notifications">
+              <div className="notification-panel-heading">
+                <strong>Notifications</strong>
+                {notificationsUnreadCount > 0 && <button type="button" onClick={handleMarkNotificationsRead}>Mark all read</button>}
+              </div>
+              <div className="notification-list">
+                {notificationsLoading && notifications.length === 0 ? (
+                  <p className="notification-empty">Loading notifications…</p>
+                ) : notifications.length === 0 ? (
+                  <p className="notification-empty">No notifications yet.</p>
+                ) : notifications.map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    className={`notification-item${item.readAt ? "" : " is-unread"}`}
+                    onClick={() => {
+                      setNotificationsOpen(false);
+                      openPublicProfile(item.actorUsername);
+                    }}
+                  >
+                    <span className="notification-avatar">
+                      {(item.actorUsername || "P").charAt(0).toUpperCase()}
+                      {item.actorProfilePhotoUrl && <img src={`http://localhost:8080${item.actorProfilePhotoUrl}`} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
+                    </span>
+                    <span className="notification-copy">
+                      <span>
+                        <strong>{item.actorUsername}</strong>{" "}
+                        {item.type === "FOLLOW" ? "started following you" : item.type === "LIKE" ? "liked your post" : "commented on your post"}
+                      </span>
+                      {item.type === "COMMENT" && item.detail && <small className="notification-detail">“{item.detail}”</small>}
+                      <small>{item.createdAt ? new Date(item.createdAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : ""}</small>
+                    </span>
+                    {!item.readAt && <span className="notification-unread-dot" aria-label="Unread" />}
+                  </button>
+                ))}
+              </div>
+            </section>}
+          </div>}
           {token && profile && (
             <div className="profile-menu">
               <button
@@ -1553,7 +1697,7 @@ function App() {
         </div>
       </header>
 
-      <main className="main-content" id="home">
+      <main className={`main-content${!token ? " auth-main-content" : ""}`} id="home">
         {viewedProfile ? (
           <section className="profile-page public-profile-page">
             <button type="button" className="profile-page-back" onClick={() => { setViewedProfile(null); window.location.hash = ""; }}>← Back to feed</button>
@@ -1777,7 +1921,7 @@ function App() {
           </section>
         ) : (
           <>
-        {token && <section className="stories-section" aria-label="Stories">
+        {token && <section className="stories-section" aria-label="Vibes">
           <div className="stories-list">
             <label className="story-item story-create">
               <input
@@ -1790,7 +1934,7 @@ function App() {
               <span className="story-ring story-add-ring" aria-hidden="true">
                 <span>{storyUploading ? "…" : "+"}</span>
               </span>
-              <span className="story-name">{storyUploading ? "Uploading" : "Add story"}</span>
+              <span className="story-name">{storyUploading ? "Uploading" : "Add Vibe"}</span>
             </label>
             {[...new Set(stories.map((story) => story.username))].map((author) => {
               const authorStories = getStoriesForAuthor(stories, author);
@@ -1800,7 +1944,7 @@ function App() {
                   type="button"
                   key={author}
                   onClick={() => openAuthorStories(author)}
-                  aria-label={`View ${author}'s ${authorStories.length > 1 ? `stories (${authorStories.length})` : "story"}`}
+                  aria-label={`View ${author}'s ${authorStories.length > 1 ? `Vibes (${authorStories.length})` : "Vibe"}`}
                 >
                   <span className={`story-ring ${authorStories.every((story) => story.viewed || seenStoryIds.includes(story.id)) ? "story-ring-seen" : ""}`}>
                     <span className="story-avatar-letter">{author.charAt(0).toUpperCase()}{authorStories[0].profilePhotoUrl && <img src={`http://localhost:8080${authorStories[0].profilePhotoUrl}`} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} />}</span>
@@ -1825,21 +1969,22 @@ function App() {
         )}
 
         {!token && (
-          <section className="account-panel">
+          <div className="auth-layout">
+          <section className="account-panel auth-account-panel">
               <div className="auth-tabs">
-                <button
-                  type="button"
-                  className={authMode === "login" ? "active" : ""}
-                  onClick={() => switchAuthMode("login")}
-                >
-                  Log in
-                </button>
                 <button
                   type="button"
                   className={authMode === "register" ? "active" : ""}
                   onClick={() => switchAuthMode("register")}
                 >
                   Create account
+                </button>
+                <button
+                  type="button"
+                  className={authMode === "login" ? "active" : ""}
+                  onClick={() => switchAuthMode("login")}
+                >
+                  Log in
                 </button>
               </div>
 
@@ -1898,7 +2043,16 @@ function App() {
                       </label>
                       <label>
                         Password
-                        <input type="password" name={`login_password_${authFormKey}`} value={password} onChange={(event) => setPassword(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="Enter your password" autoComplete="off" required />
+                        <span className="password-input-wrap">
+                          <input className="password-input-control" type={passwordVisible ? "text" : "password"} name={`login_password_${authFormKey}`} value={password} onChange={(event) => setPassword(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="Enter your password" autoComplete="off" required />
+                          <button type="button" className="password-visibility-toggle" aria-label={passwordVisible ? "Hide password" : "Show password"} title={passwordVisible ? "Hide password" : "Show password"} onClick={() => setPasswordVisible((visible) => !visible)}>
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z" />
+                              <circle cx="12" cy="12" r="3" />
+                              {passwordVisible && <path d="m4 20 16-16" />}
+                            </svg>
+                          </button>
+                        </span>
                       </label>
                       <button className="primary-button" type="submit" disabled={loginLoading}>
                         {loginLoading ? "Logging in..." : "Log in"}
@@ -1952,9 +2106,20 @@ function App() {
                         </div>
                       </div>
                       <label>Date of birth<input type="date" name={`register_dob_${authFormKey}`} value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} max={new Date().toISOString().split("T")[0]} autoComplete="off" required /></label>
-                      <label>Password<input type="password" name={`register_password_${authFormKey}`} value={password} onChange={(event) => setPassword(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="Create a password (8+ characters)" autoComplete="off" minLength={8} required /></label>
+                      <label>Password
+                        <span className="password-input-wrap">
+                          <input className="password-input-control" type={passwordVisible ? "text" : "password"} name={`register_password_${authFormKey}`} value={password} onChange={(event) => setPassword(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="Create a password (8+ characters)" autoComplete="off" minLength={8} required />
+                          <button type="button" className="password-visibility-toggle" aria-label={passwordVisible ? "Hide password" : "Show password"} title={passwordVisible ? "Hide password" : "Show password"} onClick={() => setPasswordVisible((visible) => !visible)}>
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z" />
+                              <circle cx="12" cy="12" r="3" />
+                              {passwordVisible && <path d="m4 20 16-16" />}
+                            </svg>
+                          </button>
+                        </span>
+                      </label>
                       <button className="primary-button" type="submit" disabled={loginLoading}>
-                        {loginLoading ? "Sending OTPs..." : "Send verification OTPs"}
+                        {loginLoading ? "Sending..." : "Send verification code"}
                       </button>
                     </form>
                   ) : (
@@ -1991,6 +2156,41 @@ function App() {
                 </>
               )}
           </section>
+
+          <aside className="auth-intro-panel">
+            <div className="auth-brand-lockup">
+              <span className="auth-brand-symbol" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none">
+                  <path d="M7 17v14M13 12v24M18 20v8M30 20v8M35 12v24M41 17v14M18 24h12" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+                </svg>
+              </span>
+              <span className="auth-brand-word">POWER<span>ME</span></span>
+            </div>
+            <p className="auth-intro-kicker">TRAIN · SHARE · GROW</p>
+            <h1>Strength is better together.</h1>
+            <p className="auth-intro-copy">
+              PowerMe brings your training, progress, and people together in one place. Show up for your goals, share the journey, and find a community that keeps you moving.
+            </p>
+
+            <div className="auth-benefits">
+              <h2>Why use PowerMe?</h2>
+              <div className="auth-benefit-list">
+                <div className="auth-benefit">
+                  <span className="auth-benefit-number">01</span>
+                  <p><strong>Make progress visible</strong>Share training posts, videos, and Vibes as you go.</p>
+                </div>
+                <div className="auth-benefit">
+                  <span className="auth-benefit-number">02</span>
+                  <p><strong>Find your people</strong>Follow other lifters and stay connected through messages.</p>
+                </div>
+                <div className="auth-benefit">
+                  <span className="auth-benefit-number">03</span>
+                  <p><strong>Train with direction</strong>Explore courses for powerlifting, weight loss, and weight gain.</p>
+                </div>
+              </div>
+            </div>
+          </aside>
+          </div>
         )}
 
         {token && <section className="feed-section">
@@ -2601,7 +2801,7 @@ function App() {
           className="story-viewer-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label={`${storyViewer.username}'s story`}
+          aria-label={`${storyViewer.username}'s Vibe`}
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeStoryViewer();
           }}
@@ -2615,14 +2815,14 @@ function App() {
             }}
           >
             {currentAuthorStories.length > 0 && (
-              <div className="story-progress-bars" aria-label="Story segments">
+              <div className="story-progress-bars" aria-label="Vibe segments">
                 {currentAuthorStories.map((segment, segmentIndex) => (
                   <button
                     key={segment.id}
                     type="button"
                     className={`story-progress-segment ${segmentIndex < currentAuthorIndex ? "is-done" : ""} ${segmentIndex === currentAuthorIndex ? "is-active" : ""}`}
                     onClick={() => openStoryViewer(segment)}
-                    aria-label={`View story ${segmentIndex + 1} of ${currentAuthorStories.length}`}
+                    aria-label={`View Vibe ${segmentIndex + 1} of ${currentAuthorStories.length}`}
                   />
                 ))}
               </div>
@@ -2639,7 +2839,7 @@ function App() {
                     <button
                       type="button"
                       className="story-menu-button"
-                      aria-label="Story options"
+                      aria-label="Vibe options"
                       aria-expanded={storyMenuOpen}
                       onClick={() => setStoryMenuOpen((current) => !current)}
                     >
@@ -2652,7 +2852,7 @@ function App() {
                           disabled={deletingStories.includes(storyViewer.id)}
                           onClick={() => handleDeleteStory(storyViewer.id)}
                         >
-                          {deletingStories.includes(storyViewer.id) ? "Deleting..." : "Delete story"}
+                          {deletingStories.includes(storyViewer.id) ? "Deleting..." : "Delete Vibe"}
                         </button>
                       </div>
                     )}
@@ -2662,13 +2862,13 @@ function App() {
                   type="button"
                   className="story-close-button"
                   onClick={closeStoryViewer}
-                  aria-label="Close story"
+                  aria-label="Close Vibe"
                 >
                   ×
                 </button>
               </div>
             </div>
-            <img src={`http://localhost:8080${storyViewer.imageUrl}`} alt={`Story by ${storyViewer.username}`} />
+            <img src={`http://localhost:8080${storyViewer.imageUrl}`} alt={`Vibe by ${storyViewer.username}`} />
             <div className="story-viewer-controls">
               <button
                 type="button"
@@ -2676,7 +2876,7 @@ function App() {
                   if (currentOrderedIndex > 0) openStoryViewer(orderedStories[currentOrderedIndex - 1]);
                 }}
                 disabled={currentOrderedIndex <= 0}
-                aria-label="Previous story"
+                aria-label="Previous Vibe"
               >‹</button>
               <button
                 type="button"
@@ -2686,7 +2886,7 @@ function App() {
                   }
                 }}
                 disabled={currentOrderedIndex < 0 || currentOrderedIndex >= orderedStories.length - 1}
-                aria-label="Next story"
+                aria-label="Next Vibe"
               >›</button>
             </div>
             {isStoryOwned(storyViewer) && (
@@ -2695,7 +2895,7 @@ function App() {
                   type="button"
                   className="story-viewers-trigger"
                   onClick={() => openStoryViewers(storyViewer.id)}
-                  aria-label="See who watched this story"
+                  aria-label="See who watched this Vibe"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z" />
@@ -2715,7 +2915,7 @@ function App() {
                   if (event.target === event.currentTarget) setStoryViewersOpen(false);
                 }}
               >
-                <div className="story-viewers-sheet" role="region" aria-label="Story viewers">
+                <div className="story-viewers-sheet" role="region" aria-label="Vibe viewers">
                   <div className="story-viewers-header">
                     <strong>Watched by ({storyViewers.length})</strong>
                     <button
@@ -2767,7 +2967,7 @@ function App() {
                         </button>
                       ))
                     ) : (
-                      <p className="story-viewers-empty">No one has watched this story yet.</p>
+                      <p className="story-viewers-empty">No one has watched this Vibe yet.</p>
                     )}
                   </div>
                 </div>
