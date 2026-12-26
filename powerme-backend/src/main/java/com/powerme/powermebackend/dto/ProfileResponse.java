@@ -23,4 +23,5 @@ public class ProfileResponse {
     private long postCount;
     private long followersCount;
     private long followingCount;
+    private PowerliftingStatsResponse powerliftingStats;
 }

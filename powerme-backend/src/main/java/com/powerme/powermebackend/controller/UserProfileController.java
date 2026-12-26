@@ -2,10 +2,12 @@ package com.powerme.powermebackend.controller;
 
 import com.powerme.powermebackend.dto.ProfileResponse;
 import com.powerme.powermebackend.dto.PublicProfileResponse;
+import com.powerme.powermebackend.dto.PowerliftingStatsResponse;
 import com.powerme.powermebackend.dto.UserSearchResult;
 import com.powerme.powermebackend.entity.User;
 import com.powerme.powermebackend.entity.UserFollow;
 import com.powerme.powermebackend.repository.PostRepository;
+import com.powerme.powermebackend.repository.PowerliftingProfileRepository;
 import com.powerme.powermebackend.repository.UserFollowRepository;
 import com.powerme.powermebackend.repository.UserRepository;
 import com.powerme.powermebackend.service.NotificationService;
@@ -30,15 +32,18 @@ public class UserProfileController {
     private final UserFollowRepository followRepository;
     private final PostRepository postRepository;
     private final NotificationService notificationService;
+    private final PowerliftingProfileRepository powerliftingProfileRepository;
 
     public UserProfileController(UserService userService, UserRepository userRepository,
                                  UserFollowRepository followRepository, PostRepository postRepository,
-                                 NotificationService notificationService) {
+                                 NotificationService notificationService,
+                                 PowerliftingProfileRepository powerliftingProfileRepository) {
         this.userService = userService;
         this.userRepository = userRepository;
         this.followRepository = followRepository;
         this.postRepository = postRepository;
         this.notificationService = notificationService;
+        this.powerliftingProfileRepository = powerliftingProfileRepository;
     }
 
     @GetMapping("/search")
@@ -56,10 +61,15 @@ public class UserProfileController {
         if (user == null) return ResponseEntity.notFound().build();
         User viewer = authentication == null ? null : userRepository.findByEmail(authentication.getName()).orElse(null);
         boolean following = viewer != null && followRepository.existsByFollowerIdAndFollowedId(viewer.getId(), user.getId());
+        PowerliftingStatsResponse powerliftingStats = powerliftingProfileRepository.findByUserId(user.getId())
+                .map(profile -> new PowerliftingStatsResponse(
+                        profile.getBodyWeightKg(), profile.getSquatPrKg(), profile.getBenchPrKg(),
+                        profile.getDeadliftPrKg(), profile.getUpdatedAt(), profile.getCoachingPlan()))
+                .orElse(null);
         return ResponseEntity.ok(new PublicProfileResponse(user.getId(), user.getUsername(), user.getFullName(), user.getBio(),
                 user.getProfilePhoto() == null ? null : "/api/users/" + user.getId() + "/profile-photo",
                 postRepository.countByUserId(user.getId()), followRepository.countByFollowedId(user.getId()),
-                followRepository.countByFollowerId(user.getId()), following));
+                followRepository.countByFollowerId(user.getId()), following, powerliftingStats));
     }
 
     @GetMapping("/{userId}/followers")

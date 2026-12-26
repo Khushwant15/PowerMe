@@ -3,17 +3,20 @@ package com.powerme.powermebackend.service;
 
 import com.powerme.powermebackend.dto.CreatePostRequest;
 import com.powerme.powermebackend.dto.PostResponse;
+import com.powerme.powermebackend.dto.PagedResponse;
 import com.powerme.powermebackend.entity.Post;
 import com.powerme.powermebackend.entity.User;
+import com.powerme.powermebackend.repository.PostFeedProjection;
 import com.powerme.powermebackend.repository.PostCommentRepository;
 import com.powerme.powermebackend.repository.PostLikeRepository;
 import com.powerme.powermebackend.repository.PostRepository;
 import com.powerme.powermebackend.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Service
 public class PostService {
@@ -146,7 +149,7 @@ public class PostService {
     }
 
     @Transactional(readOnly = true)
-    public List<PostResponse> getAllPosts(String email) {
+    public PagedResponse<PostResponse> getAllPosts(String email, String username, int page, int size) {
 
         User currentUser = null;
 
@@ -157,9 +160,11 @@ public class PostService {
 
         final User loggedInUser = currentUser;
 
-        return postRepository.findAllForFeed()
-                .stream()
-                .map(post -> {
+        Page<PostFeedProjection> feedPage = username == null || username.isBlank()
+                ? postRepository.findAllForFeed(PageRequest.of(page, size))
+                : postRepository.findAllForUsername(username.trim(), PageRequest.of(page, size));
+
+        Page<PostResponse> responsePage = feedPage.map(post -> {
                     long likeCount =
                             postLikeRepository.countByPostId(post.getId());
 
@@ -188,13 +193,14 @@ public class PostService {
                             loggedInUser != null
                                     && post.getUserId().equals(loggedInUser.getId())
                     );
+                    response.setCommentCount(post.getCommentCount() == null ? 0 : post.getCommentCount());
                     response.setVideoUrl(videoUrl);
                     response.setProfilePhotoUrl(Boolean.TRUE.equals(post.getHasProfilePhoto())
                             ? "/api/users/" + post.getUserId() + "/profile-photo"
                             : null);
                     return response;
-                })
-                .toList();
+                });
+        return PagedResponse.from(responsePage);
     }
 
     private String profilePhotoUrl(User user) {

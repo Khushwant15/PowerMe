@@ -2,6 +2,7 @@ package com.powerme.powermebackend.controller;
 
 import com.powerme.powermebackend.dto.DirectMessageResponse;
 import com.powerme.powermebackend.dto.MessageConversationResponse;
+import com.powerme.powermebackend.dto.PagedResponse;
 import com.powerme.powermebackend.dto.SendMessageRequest;
 import com.powerme.powermebackend.service.DirectMessageService;
 import jakarta.validation.Valid;
@@ -23,14 +24,20 @@ public class DirectMessageController {
     }
 
     @GetMapping("/conversations")
-    public List<MessageConversationResponse> getConversations(Authentication authentication) {
-        return messageService.getConversations(authentication.getName());
+    public PagedResponse<MessageConversationResponse> getConversations(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            Authentication authentication) {
+        return messageService.getConversations(authentication.getName(), Math.max(0, page), Math.min(50, Math.max(1, size)));
     }
 
     @GetMapping("/with/{userId}")
-    public List<DirectMessageResponse> getConversation(
-            @PathVariable Long userId, Authentication authentication) {
-        return messageService.getConversation(userId, authentication.getName());
+    public PagedResponse<DirectMessageResponse> getConversation(
+            @PathVariable Long userId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "30") int size,
+            Authentication authentication) {
+        return messageService.getConversation(userId, authentication.getName(), Math.max(0, page), Math.min(100, Math.max(1, size)));
     }
 
     @PostMapping("/with/{userId}")

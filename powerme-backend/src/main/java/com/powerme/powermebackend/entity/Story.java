@@ -31,16 +31,29 @@ public class Story {
     @Column(name = "image_type")
     private String imageType;
 
+    @Column(name = "video_data", columnDefinition = "bytea")
+    private byte[] videoData;
+
+    @Column(name = "video_type")
+    private String videoType;
+
     public Story() {
     }
 
     public Story(User user, LocalDateTime createdAt, LocalDateTime expiresAt, byte[] imageData, String imageType) {
+        this(user, createdAt, expiresAt, imageData, imageType, null, null);
+    }
+
+    public Story(User user, LocalDateTime createdAt, LocalDateTime expiresAt,
+                 byte[] imageData, String imageType, byte[] videoData, String videoType) {
         this.user = user;
         this.content = "";
         this.createdAt = createdAt;
         this.expiresAt = expiresAt;
         this.imageData = imageData;
         this.imageType = imageType;
+        this.videoData = videoData;
+        this.videoType = videoType;
     }
 
     public Long getId() { return id; }
@@ -50,4 +63,7 @@ public class Story {
     public LocalDateTime getExpiresAt() { return expiresAt; }
     public byte[] getImageData() { return imageData; }
     public String getImageType() { return imageType; }
+    public byte[] getVideoData() { return videoData; }
+    public String getVideoType() { return videoType; }
+    public boolean hasMedia() { return imageData != null || videoData != null; }
 }

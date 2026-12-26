@@ -54,10 +54,28 @@ public class CourseService {
         profile.setPastInjury(normalizeOptionalNote(request.pastInjury()));
         profile.setExperience(request.experience().trim());
         profile.setGymDaysPerWeek(request.gymDaysPerWeek());
+        if (profile.getCoachingPlan() == null || profile.getCoachingPlan().isBlank()) {
+            profile.setCoachingPlan("FREE");
+        }
         profile.setUpdatedAt(LocalDateTime.now());
 
         PowerliftingProfile saved = powerliftingProfileRepository.save(profile);
         return toResponse(saved);
+    }
+
+    @Transactional
+    public PowerliftingProfileResponse saveCoachingPlan(String plan, String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        String normalizedPlan = plan == null ? "" : plan.trim().toUpperCase();
+        if (!"FREE".equals(normalizedPlan) && !"PAID".equals(normalizedPlan)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose free or paid coaching.");
+        }
+        PowerliftingProfile profile = powerliftingProfileRepository.findByUserId(user.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Save your powerlifting details first."));
+        profile.setCoachingPlan(normalizedPlan);
+        profile.setUpdatedAt(LocalDateTime.now());
+        return toResponse(powerliftingProfileRepository.save(profile));
     }
 
     private String normalizeOptionalNote(String note) {
@@ -77,7 +95,8 @@ public class CourseService {
                 profile.getPastInjury(),
                 profile.getExperience(),
                 profile.getGymDaysPerWeek(),
-                profile.getUpdatedAt()
+                profile.getUpdatedAt(),
+                profile.getCoachingPlan() == null ? "FREE" : profile.getCoachingPlan()
         );
     }
 }

@@ -2,6 +2,7 @@ package com.powerme.powermebackend.controller;
 
 import com.powerme.powermebackend.dto.PowerliftingProfileRequest;
 import com.powerme.powermebackend.dto.PowerliftingProfileResponse;
+import com.powerme.powermebackend.dto.CoachingPlanRequest;
 import com.powerme.powermebackend.service.CourseService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -32,5 +33,13 @@ public class CourseController {
     ) {
         PowerliftingProfileResponse response = courseService.savePowerliftingProfile(request, authentication.getName());
         return ResponseEntity.ok(response);
+    }
+
+    @PatchMapping("/powerlifting/coaching")
+    public ResponseEntity<PowerliftingProfileResponse> saveCoachingPlan(
+            @RequestBody CoachingPlanRequest request,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(courseService.saveCoachingPlan(request.plan(), authentication.getName()));
     }
 }

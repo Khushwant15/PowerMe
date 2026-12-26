@@ -2,17 +2,21 @@ package com.powerme.powermebackend.service;
 
 import com.powerme.powermebackend.dto.CommentResponse;
 import com.powerme.powermebackend.dto.CreateCommentRequest;
+import com.powerme.powermebackend.dto.PagedResponse;
 import com.powerme.powermebackend.entity.Post;
 import com.powerme.powermebackend.entity.PostComment;
 import com.powerme.powermebackend.entity.User;
 import com.powerme.powermebackend.repository.PostCommentRepository;
 import com.powerme.powermebackend.repository.PostRepository;
 import com.powerme.powermebackend.repository.UserRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.List;
+import java.util.ArrayList;
+import java.util.Collections;
 
 @Service
 public class PostCommentService {
@@ -52,15 +56,18 @@ public class PostCommentService {
     }
 
     @Transactional(readOnly = true)
-    public List<CommentResponse> getComments(Long postId) {
+    public PagedResponse<CommentResponse> getComments(Long postId, int page, int size) {
         if (!postRepository.existsById(postId)) {
             throw new RuntimeException("Post not found");
         }
 
-        return postCommentRepository.findByPostIdOrderByCreatedAtAsc(postId)
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        Page<CommentResponse> commentPage = postCommentRepository
+                .findByPostIdOrderByCreatedAtDescIdDesc(postId, PageRequest.of(page, size))
+                .map(this::toResponse);
+        ArrayList<CommentResponse> chronologicalItems = new ArrayList<>(commentPage.getContent());
+        Collections.reverse(chronologicalItems);
+        return new PagedResponse<>(chronologicalItems, page, size,
+                commentPage.getTotalElements(), commentPage.hasNext());
     }
 
     private CommentResponse toResponse(PostComment comment) {

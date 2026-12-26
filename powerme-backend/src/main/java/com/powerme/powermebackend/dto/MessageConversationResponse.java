@@ -9,5 +9,6 @@ public record MessageConversationResponse(
         String profilePhotoUrl,
         String latestMessage,
         LocalDateTime latestMessageAt,
-        long unreadCount) {
+        long unreadCount,
+        boolean online) {
 }

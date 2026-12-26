@@ -11,5 +11,6 @@ public record PowerliftingProfileResponse(
         String pastInjury,
         String experience,
         Integer gymDaysPerWeek,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        String coachingPlan
 ) {}

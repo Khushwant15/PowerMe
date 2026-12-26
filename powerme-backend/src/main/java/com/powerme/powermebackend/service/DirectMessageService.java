@@ -2,12 +2,14 @@ package com.powerme.powermebackend.service;
 
 import com.powerme.powermebackend.dto.DirectMessageResponse;
 import com.powerme.powermebackend.dto.MessageConversationResponse;
+import com.powerme.powermebackend.dto.PagedResponse;
 import com.powerme.powermebackend.dto.SendMessageRequest;
 import com.powerme.powermebackend.entity.DirectMessage;
 import com.powerme.powermebackend.entity.User;
 import com.powerme.powermebackend.repository.DirectMessageRepository;
 import com.powerme.powermebackend.repository.UserRepository;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,66 +17,66 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 @Service
 public class DirectMessageService {
 
     private final DirectMessageRepository messageRepository;
     private final UserRepository userRepository;
+    private final PresenceService presenceService;
 
-    public DirectMessageService(DirectMessageRepository messageRepository, UserRepository userRepository) {
+    public DirectMessageService(
+            DirectMessageRepository messageRepository,
+            UserRepository userRepository,
+            PresenceService presenceService
+    ) {
         this.messageRepository = messageRepository;
         this.userRepository = userRepository;
+        this.presenceService = presenceService;
     }
 
     @Transactional(readOnly = true)
-    public List<MessageConversationResponse> getConversations(String email) {
+    public PagedResponse<MessageConversationResponse> getConversations(String email, int page, int size) {
         User currentUser = getCurrentUser(email);
-        List<DirectMessage> recentMessages = messageRepository.findInboxMessages(
-                currentUser.getId(), PageRequest.of(0, 1000));
-        Map<Long, ConversationSummary> conversations = new LinkedHashMap<>();
-
-        for (DirectMessage message : recentMessages) {
-            User otherUser = message.getSender().getId().equals(currentUser.getId())
-                    ? message.getRecipient()
-                    : message.getSender();
-            ConversationSummary summary = conversations.get(otherUser.getId());
-            if (summary == null) {
-                summary = new ConversationSummary(otherUser, message.getContent(), message.getCreatedAt());
-                conversations.put(otherUser.getId(), summary);
-            }
-            if (message.getRecipient().getId().equals(currentUser.getId()) && message.getReadAt() == null) {
-                summary.unreadCount++;
-            }
-        }
-
+        Page<com.powerme.powermebackend.repository.ConversationParticipantProjection> participantPage =
+                messageRepository.findConversationParticipants(currentUser.getId(), PageRequest.of(page, size));
         List<MessageConversationResponse> result = new ArrayList<>();
-        for (ConversationSummary summary : conversations.values()) {
-            User participant = summary.participant;
+        for (var row : participantPage.getContent()) {
+            User participant = userRepository.findById(row.getOtherUserId()).orElse(null);
+            if (participant == null) continue;
+            List<DirectMessage> latestMessages = messageRepository.findLatestConversationMessages(
+                    currentUser.getId(), participant.getId(), PageRequest.of(0, 1));
+            if (latestMessages.isEmpty()) continue;
+            DirectMessage latestMessage = latestMessages.get(0);
+            long unreadCount = messageRepository.countBySender_IdAndRecipient_IdAndReadAtIsNull(
+                    participant.getId(), currentUser.getId());
             result.add(new MessageConversationResponse(
                     participant.getId(),
                     participant.getUsername(),
                     participant.getFullName(),
                     participant.getProfilePhoto() == null ? null : "/api/users/" + participant.getId() + "/profile-photo",
-                    summary.latestMessage,
-                    summary.latestMessageAt,
-                    summary.unreadCount));
+                    latestMessage.getContent(),
+                    latestMessage.getCreatedAt(),
+                    unreadCount,
+                    presenceService.isOnline(participant.getId(), LocalDateTime.now())));
         }
-        return result;
+        return new PagedResponse<>(result, page, size, participantPage.getTotalElements(), participantPage.hasNext());
     }
 
     @Transactional
-    public List<DirectMessageResponse> getConversation(Long otherUserId, String email) {
+    public PagedResponse<DirectMessageResponse> getConversation(Long otherUserId, String email, int page, int size) {
         User currentUser = getCurrentUser(email);
         User otherUser = getOtherUser(otherUserId, currentUser);
         messageRepository.markReceivedMessagesRead(otherUser.getId(), currentUser.getId(), LocalDateTime.now());
-        return messageRepository.findConversationMessages(currentUser.getId(), otherUser.getId())
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        Page<DirectMessageResponse> responsePage = messageRepository
+                .findConversationMessagesPage(currentUser.getId(), otherUser.getId(), PageRequest.of(page, size))
+                .map(this::toResponse);
+        java.util.ArrayList<DirectMessageResponse> chronologicalItems = new java.util.ArrayList<>(responsePage.getContent());
+        Collections.reverse(chronologicalItems);
+        return new PagedResponse<>(chronologicalItems, page, size,
+                responsePage.getTotalElements(), responsePage.hasNext());
     }
 
     @Transactional
@@ -115,16 +117,4 @@ public class DirectMessageService {
                 message.getReadAt());
     }
 
-    private static class ConversationSummary {
-        private final User participant;
-        private final String latestMessage;
-        private final LocalDateTime latestMessageAt;
-        private long unreadCount;
-
-        private ConversationSummary(User participant, String latestMessage, LocalDateTime latestMessageAt) {
-            this.participant = participant;
-            this.latestMessage = latestMessage;
-            this.latestMessageAt = latestMessageAt;
-        }
-    }
 }

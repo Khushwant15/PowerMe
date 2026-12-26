@@ -10,6 +10,7 @@ public class PostResponse {
     private LocalDateTime createdAt;
     private String username;
     private long likeCount;
+    private long commentCount;
     private boolean liked;
     private String imageUrl;
     private String videoUrl;
@@ -94,6 +95,14 @@ public class PostResponse {
 
     public long getLikeCount() {
         return likeCount;
+    }
+
+    public long getCommentCount() {
+        return commentCount;
+    }
+
+    public void setCommentCount(long commentCount) {
+        this.commentCount = commentCount;
     }
 
     public boolean isLiked() {

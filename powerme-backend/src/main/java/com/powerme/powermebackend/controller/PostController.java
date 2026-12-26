@@ -3,6 +3,7 @@ package com.powerme.powermebackend.controller;
 
 import com.powerme.powermebackend.dto.CreatePostRequest;
 import com.powerme.powermebackend.dto.PostResponse;
+import com.powerme.powermebackend.dto.PagedResponse;
 import com.powerme.powermebackend.service.PostService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -19,6 +20,7 @@ import com.powerme.powermebackend.util.Mp4DurationReader;
 import java.io.IOException;
 
 import java.util.List;
+import org.springframework.web.bind.annotation.RequestParam;
 import java.util.Map;
 
 @RestController
@@ -193,7 +195,10 @@ public class PostController {
     }
 
     @GetMapping
-    public ResponseEntity<List<PostResponse>> getAllPosts(
+    public ResponseEntity<PagedResponse<PostResponse>> getAllPosts(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size,
+            @RequestParam(required = false) String username,
             Authentication authentication) {
 
         String email = authentication != null
@@ -201,8 +206,9 @@ public class PostController {
                 ? authentication.getName()
                 : null;
 
-        List<PostResponse> posts =
-                postService.getAllPosts(email);
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(50, Math.max(1, size));
+        PagedResponse<PostResponse> posts = postService.getAllPosts(email, username, safePage, safeSize);
 
         return ResponseEntity.ok(posts);
     }

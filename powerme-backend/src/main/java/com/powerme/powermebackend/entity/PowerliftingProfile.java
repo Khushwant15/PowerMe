@@ -43,6 +43,9 @@ public class PowerliftingProfile {
     @Column(nullable = false)
     private LocalDateTime updatedAt;
 
+    @Column(name = "coaching_plan", length = 12)
+    private String coachingPlan;
+
     public PowerliftingProfile() {
     }
 
@@ -129,4 +132,7 @@ public class PowerliftingProfile {
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
     }
+
+    public String getCoachingPlan() { return coachingPlan; }
+    public void setCoachingPlan(String coachingPlan) { this.coachingPlan = coachingPlan; }
 }

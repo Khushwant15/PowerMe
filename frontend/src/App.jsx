@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 
 const API_BASE_URL = "http://localhost:8080/api";
@@ -19,54 +19,304 @@ const POWERLIFTING_EXPERIENCE_OPTIONS = [
   "Competitive (5+ years)",
 ];
 const GYM_DAYS_OPTIONS = [1, 2, 3, 4, 5, 6, 7];
-const COUNTRY_CODE_OPTIONS = [
-  { code: "+91", label: "IN +91 (India)" },
-  { code: "+1", label: "US/CA +1 (United States / Canada)" },
-  { code: "+44", label: "UK +44 (United Kingdom)" },
-  { code: "+61", label: "AU +61 (Australia)" },
-  { code: "+971", label: "AE +971 (UAE)" },
-  { code: "+966", label: "SA +966 (Saudi Arabia)" },
-  { code: "+65", label: "SG +65 (Singapore)" },
-  { code: "+60", label: "MY +60 (Malaysia)" },
-  { code: "+62", label: "ID +62 (Indonesia)" },
-  { code: "+63", label: "PH +63 (Philippines)" },
-  { code: "+64", label: "NZ +64 (New Zealand)" },
-  { code: "+92", label: "PK +92 (Pakistan)" },
-  { code: "+880", label: "BD +880 (Bangladesh)" },
-  { code: "+94", label: "LK +94 (Sri Lanka)" },
-  { code: "+977", label: "NP +977 (Nepal)" },
-  { code: "+49", label: "DE +49 (Germany)" },
-  { code: "+33", label: "FR +33 (France)" },
-  { code: "+39", label: "IT +39 (Italy)" },
-  { code: "+34", label: "ES +34 (Spain)" },
-  { code: "+31", label: "NL +31 (Netherlands)" },
-  { code: "+353", label: "IE +353 (Ireland)" },
-  { code: "+41", label: "CH +41 (Switzerland)" },
-  { code: "+46", label: "SE +46 (Sweden)" },
-  { code: "+47", label: "NO +47 (Norway)" },
-  { code: "+45", label: "DK +45 (Denmark)" },
-  { code: "+48", label: "PL +48 (Poland)" },
-  { code: "+90", label: "TR +90 (Turkey)" },
-  { code: "+7", label: "RU +7 (Russia)" },
-  { code: "+81", label: "JP +81 (Japan)" },
-  { code: "+82", label: "KR +82 (South Korea)" },
-  { code: "+86", label: "CN +86 (China)" },
-  { code: "+55", label: "BR +55 (Brazil)" },
-  { code: "+52", label: "MX +52 (Mexico)" },
-  { code: "+27", label: "ZA +27 (South Africa)" },
-  { code: "+234", label: "NG +234 (Nigeria)" },
-  { code: "+254", label: "KE +254 (Kenya)" },
-  { code: "+20", label: "EG +20 (Egypt)" },
-  { code: "+974", label: "QA +974 (Qatar)" },
-  { code: "+965", label: "KW +965 (Kuwait)" },
+const POWERLIFTING_COMPETITIONS = [
+  {
+    title: "WPF | WBF Asian Championship",
+    dateBadge: "JAN 08–10",
+    yearLabel: "2027",
+    date: "8–10 January 2027",
+    location: "Dharapuram, Tamil Nadu",
+    detail: "Powerlifting, bench press, deadlift and strict curl. The published online entry deadline was 25 December 2026.",
+    status: "Entries closed",
+    url: "https://apsfc-asia.org/asian-championship-2027/",
+    source: "APSFC official event notice",
+  },
+  {
+    title: "Indian Powerlifting Federation",
+    dateBadge: "2027",
+    yearLabel: "NATIONAL + ZONAL",
+    date: "January · April · June · July · October 2027",
+    location: "India · zonal and national meets",
+    detail: "The federation lists junior nationals in January, North India in April, East India in June, West India and senior/master events in July, plus equipped senior/master nationals in October.",
+    status: "Calendar published",
+    url: "https://www.indianpowerliftingfederation.com/calender27.php",
+    source: "Indian Powerlifting Federation calendar",
+  },
 ];
+const COUNTRY_CODE_DATA = `
+AF|Afghanistan|+93
+AL|Albania|+355
+DZ|Algeria|+213
+AD|Andorra|+376
+AO|Angola|+244
+AG|Antigua and Barbuda|+1268
+AR|Argentina|+54
+AM|Armenia|+374
+AU|Australia|+61
+AT|Austria|+43
+AZ|Azerbaijan|+994
+BS|Bahamas|+1242
+BH|Bahrain|+973
+BD|Bangladesh|+880
+BB|Barbados|+1246
+BY|Belarus|+375
+BE|Belgium|+32
+BZ|Belize|+501
+BJ|Benin|+229
+BT|Bhutan|+975
+BO|Bolivia|+591
+BA|Bosnia and Herzegovina|+387
+BW|Botswana|+267
+BR|Brazil|+55
+BN|Brunei|+673
+BG|Bulgaria|+359
+BF|Burkina Faso|+226
+BI|Burundi|+257
+KH|Cambodia|+855
+CM|Cameroon|+237
+CA|Canada|+1
+CV|Cape Verde|+238
+CF|Central African Republic|+236
+TD|Chad|+235
+CL|Chile|+56
+CN|China|+86
+CO|Colombia|+57
+KM|Comoros|+269
+CR|Costa Rica|+506
+HR|Croatia|+385
+CU|Cuba|+53
+CY|Cyprus|+357
+CZ|Czechia|+420
+CD|Democratic Republic of the Congo|+243
+DK|Denmark|+45
+DJ|Djibouti|+253
+DM|Dominica|+1767
+DO|Dominican Republic|+1809
+EC|Ecuador|+593
+EG|Egypt|+20
+SV|El Salvador|+503
+GQ|Equatorial Guinea|+240
+ER|Eritrea|+291
+EE|Estonia|+372
+SZ|Eswatini|+268
+ET|Ethiopia|+251
+FJ|Fiji|+679
+FI|Finland|+358
+FR|France|+33
+GA|Gabon|+241
+GM|Gambia|+220
+GE|Georgia|+995
+DE|Germany|+49
+GH|Ghana|+233
+GR|Greece|+30
+GD|Grenada|+1473
+GT|Guatemala|+502
+GN|Guinea|+224
+GW|Guinea-Bissau|+245
+GY|Guyana|+592
+HT|Haiti|+509
+HN|Honduras|+504
+HU|Hungary|+36
+IS|Iceland|+354
+IN|India|+91
+ID|Indonesia|+62
+IR|Iran|+98
+IQ|Iraq|+964
+IE|Ireland|+353
+IL|Israel|+972
+IT|Italy|+39
+CI|Ivory Coast|+225
+JM|Jamaica|+1876
+JP|Japan|+81
+JO|Jordan|+962
+KZ|Kazakhstan|+7
+KE|Kenya|+254
+KI|Kiribati|+686
+KW|Kuwait|+965
+KG|Kyrgyzstan|+996
+LA|Laos|+856
+LV|Latvia|+371
+LB|Lebanon|+961
+LS|Lesotho|+266
+LR|Liberia|+231
+LY|Libya|+218
+LI|Liechtenstein|+423
+LT|Lithuania|+370
+LU|Luxembourg|+352
+MG|Madagascar|+261
+MW|Malawi|+265
+MY|Malaysia|+60
+MV|Maldives|+960
+ML|Mali|+223
+MT|Malta|+356
+MH|Marshall Islands|+692
+MR|Mauritania|+222
+MU|Mauritius|+230
+MX|Mexico|+52
+FM|Micronesia|+691
+MD|Moldova|+373
+MC|Monaco|+377
+MN|Mongolia|+976
+ME|Montenegro|+382
+MA|Morocco|+212
+MZ|Mozambique|+258
+MM|Myanmar|+95
+NA|Namibia|+264
+NR|Nauru|+674
+NP|Nepal|+977
+NL|Netherlands|+31
+NZ|New Zealand|+64
+NI|Nicaragua|+505
+NE|Niger|+227
+NG|Nigeria|+234
+KP|North Korea|+850
+MK|North Macedonia|+389
+NO|Norway|+47
+OM|Oman|+968
+PK|Pakistan|+92
+PW|Palau|+680
+PS|Palestine|+970
+PA|Panama|+507
+PG|Papua New Guinea|+675
+PY|Paraguay|+595
+PE|Peru|+51
+PH|Philippines|+63
+PL|Poland|+48
+PT|Portugal|+351
+QA|Qatar|+974
+CG|Republic of the Congo|+242
+RO|Romania|+40
+RU|Russia|+7
+RW|Rwanda|+250
+KN|Saint Kitts and Nevis|+1869
+LC|Saint Lucia|+1758
+VC|Saint Vincent and the Grenadines|+1784
+WS|Samoa|+685
+SM|San Marino|+378
+ST|Sao Tome and Principe|+239
+SA|Saudi Arabia|+966
+SN|Senegal|+221
+RS|Serbia|+381
+SC|Seychelles|+248
+SL|Sierra Leone|+232
+SG|Singapore|+65
+SK|Slovakia|+421
+SI|Slovenia|+386
+SB|Solomon Islands|+677
+SO|Somalia|+252
+ZA|South Africa|+27
+KR|South Korea|+82
+SS|South Sudan|+211
+ES|Spain|+34
+LK|Sri Lanka|+94
+SD|Sudan|+249
+SR|Suriname|+597
+SE|Sweden|+46
+CH|Switzerland|+41
+SY|Syria|+963
+TW|Taiwan|+886
+TJ|Tajikistan|+992
+TZ|Tanzania|+255
+TH|Thailand|+66
+TL|Timor-Leste|+670
+TG|Togo|+228
+TO|Tonga|+676
+TT|Trinidad and Tobago|+1868
+TN|Tunisia|+216
+TR|Turkey|+90
+TM|Turkmenistan|+993
+TV|Tuvalu|+688
+UG|Uganda|+256
+UA|Ukraine|+380
+AE|United Arab Emirates|+971
+GB|United Kingdom|+44
+US|United States|+1
+UY|Uruguay|+598
+UZ|Uzbekistan|+998
+VU|Vanuatu|+678
+VA|Vatican City|+39
+VE|Venezuela|+58
+VN|Vietnam|+84
+YE|Yemen|+967
+ZM|Zambia|+260
+ZW|Zimbabwe|+263
+AX|Åland Islands|+35818
+AI|Anguilla|+1264
+AW|Aruba|+297
+BM|Bermuda|+1441
+KY|Cayman Islands|+1345
+CW|Curaçao|+5999
+FO|Faroe Islands|+298
+GI|Gibraltar|+350
+GL|Greenland|+299
+GU|Guam|+1671
+GG|Guernsey|+44
+HK|Hong Kong|+852
+IM|Isle of Man|+44
+JE|Jersey|+44
+MO|Macao|+853
+PR|Puerto Rico|+1787
+AS|American Samoa|+1684
+RE|Réunion|+262
+TC|Turks and Caicos Islands|+1649
+VG|British Virgin Islands|+1284
+VI|United States Virgin Islands|+1340
+XK|Kosovo|+383
+`.trim().split("\n").map((row) => {
+  const [iso, name, code] = row.split("|");
+  const flag = [...iso].map((letter) => String.fromCodePoint(127397 + letter.charCodeAt(0))).join("");
+  return { iso, name, code, flag };
+});
+const POPULAR_COUNTRY_CODES = ["IN", "US", "GB", "CA", "AU", "AE", "PK", "BD", "NP", "LK", "SG", "DE", "FR", "JP", "BR"];
+const COUNTRY_CODE_OPTIONS = [...COUNTRY_CODE_DATA].sort((a, b) => {
+  const aPopular = POPULAR_COUNTRY_CODES.indexOf(a.iso);
+  const bPopular = POPULAR_COUNTRY_CODES.indexOf(b.iso);
+  if (aPopular !== -1 || bPopular !== -1) {
+    if (aPopular === -1) return 1;
+    if (bPopular === -1) return -1;
+    return aPopular - bPopular;
+  }
+  return a.name.localeCompare(b.name);
+});
+
+function formatVoiceCallDuration(totalSeconds) {
+  const minutes = Math.floor(totalSeconds / 60).toString().padStart(2, "0");
+  const seconds = Math.max(0, totalSeconds % 60).toString().padStart(2, "0");
+  return `${minutes}:${seconds}`;
+}
+
+function describeVoiceCallError(error, fallback) {
+  switch (error?.name) {
+    case "NotAllowedError":
+    case "SecurityError":
+      return "Microphone access is blocked. Allow microphone access in your browser settings, then try again.";
+    case "NotFoundError":
+      return "No microphone was found. Connect a microphone and try again.";
+    case "NotReadableError":
+      return "Your microphone is busy in another app. Close that app and try again.";
+    case "OverconstrainedError":
+      return "The selected microphone is not available. Choose another microphone and try again.";
+    default:
+      return error?.message || fallback;
+  }
+}
 
 function App() {
   const [posts, setPosts] = useState([]);
   const [stories, setStories] = useState([]);
   const [storyViewer, setStoryViewer] = useState(null);
+  const [storyCrop, setStoryCrop] = useState(null);
+  const [storyCropZoom, setStoryCropZoom] = useState(1);
+  const [storyCropOffset, setStoryCropOffset] = useState({ x: 0, y: 0 });
+  const storyCropViewportRef = useRef(null);
+  const storyCropDragRef = useRef(null);
   const [seenStoryIds, setSeenStoryIds] = useState([]);
   const [storyUploading, setStoryUploading] = useState(false);
+  const [storyVideoDraft, setStoryVideoDraft] = useState(null);
+  const [storyVideoDuration, setStoryVideoDuration] = useState(null);
+  const [storyVideoDimensions, setStoryVideoDimensions] = useState(null);
+  const [storyVideoError, setStoryVideoError] = useState("");
+  const [likingStories, setLikingStories] = useState([]);
   const [storyMenuOpen, setStoryMenuOpen] = useState(false);
   const [deletingStories, setDeletingStories] = useState([]);
   const [storyViewersOpen, setStoryViewersOpen] = useState(false);
@@ -84,6 +334,7 @@ function App() {
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [phoneCountryCode, setPhoneCountryCode] = useState("");
+  const [phoneCountryIso, setPhoneCountryIso] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [emailOtp, setEmailOtp] = useState("");
@@ -102,16 +353,23 @@ function App() {
   const [content, setContent] = useState("");
   const [photo, setPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState("");
+  const [photoPreviewReady, setPhotoPreviewReady] = useState(false);
   const [videoFile, setVideoFile] = useState(null);
   const [videoPreview, setVideoPreview] = useState("");
   const [videoDurationSeconds, setVideoDurationSeconds] = useState(null);
   const [videoDimensions, setVideoDimensions] = useState(null);
+  const [postVideoPreviewError, setPostVideoPreviewError] = useState("");
 
   const [loading, setLoading] = useState(true);
+  const [postsPage, setPostsPage] = useState(0);
+  const [postsHasMore, setPostsHasMore] = useState(false);
+  const [postsLoadingMore, setPostsLoadingMore] = useState(false);
+  const [postsLoadFailure, setPostsLoadFailure] = useState(null);
   const [loginLoading, setLoginLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [likingPosts, setLikingPosts] = useState([]);
   const [commentsByPost, setCommentsByPost] = useState({});
+  const [commentPagesByPost, setCommentPagesByPost] = useState({});
   const [commentDrafts, setCommentDrafts] = useState({});
   const [commentingPosts, setCommentingPosts] = useState([]);
   const [profile, setProfile] = useState(null);
@@ -138,6 +396,10 @@ function App() {
   const [followListUsers, setFollowListUsers] = useState([]);
   const [followListLoading, setFollowListLoading] = useState(false);
   const [profilePosts, setProfilePosts] = useState([]);
+  const [profilePostsPage, setProfilePostsPage] = useState(0);
+  const [profilePostsHasMore, setProfilePostsHasMore] = useState(false);
+  const [profilePostsLoading, setProfilePostsLoading] = useState(false);
+  const [profilePostsLoadFailure, setProfilePostsLoadFailure] = useState(null);
   const [selectedProfilePostId, setSelectedProfilePostId] = useState(null);
   const [commentPost, setCommentPost] = useState(null);
   const [messagesPanelOpen, setMessagesPanelOpen] = useState(false);
@@ -146,13 +408,40 @@ function App() {
   const [notificationsUnreadCount, setNotificationsUnreadCount] = useState(0);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [messageConversations, setMessageConversations] = useState([]);
+  const [conversationsPage, setConversationsPage] = useState(0);
+  const [conversationsHasMore, setConversationsHasMore] = useState(false);
+  const [conversationsLoadingMore, setConversationsLoadingMore] = useState(false);
+  const [conversationListFailure, setConversationListFailure] = useState(null);
   const [activeConversation, setActiveConversation] = useState(null);
   const [conversationMessages, setConversationMessages] = useState([]);
+  const [conversationPage, setConversationPage] = useState(0);
+  const [conversationHasOlder, setConversationHasOlder] = useState(false);
+  const [conversationOlderLoading, setConversationOlderLoading] = useState(false);
+  const [conversationLoadFailure, setConversationLoadFailure] = useState(null);
   const [directMessageDraft, setDirectMessageDraft] = useState("");
   const [messageConversationsLoading, setMessageConversationsLoading] = useState(false);
   const [conversationLoading, setConversationLoading] = useState(false);
   const [messageSending, setMessageSending] = useState(false);
   const [directMessageError, setDirectMessageError] = useState("");
+  const [messageTyping, setMessageTyping] = useState(false);
+  const [peerPresence, setPeerPresence] = useState({ online: false, typing: false, lastSeenAt: null });
+  const messageTypingTimerRef = useRef(null);
+  const [activeCall, setActiveCall] = useState(null);
+  const activeCallRef = useRef(null);
+  const [callStarting, setCallStarting] = useState(false);
+  const [callPhase, setCallPhase] = useState("idle");
+  const [callConnectedAt, setCallConnectedAt] = useState(null);
+  const [callDurationSeconds, setCallDurationSeconds] = useState(0);
+  const [incomingCall, setIncomingCall] = useState(null);
+  const incomingCallRef = useRef(null);
+  const [callRemoteStream, setCallRemoteStream] = useState(null);
+  const [callError, setCallError] = useState("");
+  const [callMuted, setCallMuted] = useState(false);
+  const callPeerConnectionRef = useRef(null);
+  const callLocalStreamRef = useRef(null);
+  const callRemoteAudioRef = useRef(null);
+  const callSignalCursorRef = useRef(0);
+  const pendingCallIceRef = useRef({});
   const [coursesPanelOpen, setCoursesPanelOpen] = useState(false);
   const [coursesNotice, setCoursesNotice] = useState("");
   const [selectedCourses, setSelectedCourses] = useState(() => {
@@ -160,6 +449,8 @@ function App() {
     catch { return []; }
   });
   const [powerliftingModalOpen, setPowerliftingModalOpen] = useState(false);
+  const [coachingChoiceOpen, setCoachingChoiceOpen] = useState(false);
+  const [coachingPlanSaving, setCoachingPlanSaving] = useState(false);
   const [powerliftingProfile, setPowerliftingProfile] = useState(null);
   const [plBodyWeight, setPlBodyWeight] = useState("");
   const [plSquatPr, setPlSquatPr] = useState("");
@@ -172,6 +463,7 @@ function App() {
   const [plSaving, setPlSaving] = useState(false);
   const [plError, setPlError] = useState("");
   const [profilePageOpen, setProfilePageOpen] = useState(() => window.location.hash === "#profile");
+  const [competitionPageOpen, setCompetitionPageOpen] = useState(() => window.location.hash === "#competitions");
   const [profileEditMode, setProfileEditMode] = useState(false);
   const [postModalOpen, setPostModalOpen] = useState(false);
   const [composerMode, setComposerMode] = useState("choose");
@@ -242,6 +534,7 @@ function App() {
     setFullName("");
     setUsername("");
     setPhoneCountryCode("");
+    setPhoneCountryIso("");
     setPhoneNumber("");
     setDateOfBirth("");
     setEmailOtp("");
@@ -283,12 +576,19 @@ function App() {
       if (refreshInFlight) return;
       refreshInFlight = true;
       try {
-        const response = await fetch(`${API_BASE_URL}/messages/conversations`, {
+        const response = await fetch(`${API_BASE_URL}/messages/conversations?page=0&size=20`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!response.ok) return;
-        const data = await response.json().catch(() => []);
-        if (active) setMessageConversations(Array.isArray(data) ? data : []);
+        const data = await response.json().catch(() => ({}));
+        const pageItems = Array.isArray(data.items) ? data.items : [];
+        if (active) {
+          setMessageConversations((current) => {
+            const firstPageIds = new Set(pageItems.map((item) => item.userId));
+            return [...pageItems, ...current.filter((item) => !firstPageIds.has(item.userId))];
+          });
+          setConversationsHasMore(Boolean(data.hasMore));
+        }
       } catch {
         // Keep the last known unread count if a background refresh is unavailable.
       } finally {
@@ -313,11 +613,146 @@ function App() {
     return () => window.clearInterval(timer);
   }, [registrationPending]);
 
-  const loadPosts = useCallback(async () => {
+  useEffect(() => {
+    if (!token) return undefined;
+    const updatePresence = () => {
+      const body = messageTyping && activeConversation?.userId
+        ? { typingToUserId: activeConversation.userId }
+        : {};
+      void fetch(`${API_BASE_URL}/messages/presence`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }).catch(() => {});
+    };
+    updatePresence();
+    const timer = window.setInterval(updatePresence, messageTyping ? 2500 : 15000);
+    return () => window.clearInterval(timer);
+  }, [token, messageTyping, activeConversation?.userId]);
+
+  useEffect(() => {
+    const userId = activeConversation?.userId;
+    if (!token || !messagesPanelOpen || !userId) {
+      setPeerPresence({ online: false, typing: false, lastSeenAt: null });
+      return undefined;
+    }
+    let active = true;
+    const refreshPresence = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/messages/presence/${userId}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (response.ok && active) setPeerPresence(await response.json());
+      } catch { /* Keep the last known presence. */ }
+    };
+    refreshPresence();
+    const timer = window.setInterval(refreshPresence, 2500);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [token, messagesPanelOpen, activeConversation?.userId]);
+
+  useEffect(() => {
+    const userId = activeConversation?.userId;
+    if (!token || !messagesPanelOpen || !userId) return undefined;
+    let active = true;
+    const refreshMessages = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/messages/with/${userId}?page=0&size=30`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return;
+        const data = await response.json().catch(() => ({}));
+        const newestItems = Array.isArray(data.items) ? data.items : [];
+        if (active) {
+          setConversationLoadFailure(null);
+          setConversationMessages((current) => {
+            const byId = new Map(current.map((item) => [item.id, item]));
+            newestItems.forEach((item) => byId.set(item.id, item));
+            return [...byId.values()].sort((left, right) => (
+              new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime() || Number(left.id) - Number(right.id)
+            ));
+          });
+          setConversationHasOlder((current) => current || Boolean(data.hasMore));
+        }
+      } catch { /* Keep the last loaded messages while offline. */ }
+    };
+    const timer = window.setInterval(refreshMessages, 3000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [token, messagesPanelOpen, activeConversation?.userId]);
+
+  useEffect(() => {
+    if (!callRemoteAudioRef.current) return;
+    callRemoteAudioRef.current.srcObject = callRemoteStream;
+    if (callRemoteStream) void callRemoteAudioRef.current.play().catch(() => {});
+  }, [callRemoteStream]);
+
+  useEffect(() => {
+    if (!activeCall?.callId || !callConnectedAt) {
+      setCallDurationSeconds(0);
+      return undefined;
+    }
+    const updateDuration = () => setCallDurationSeconds(Math.max(0, Math.floor((Date.now() - callConnectedAt) / 1000)));
+    updateDuration();
+    const timer = window.setInterval(updateDuration, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeCall?.callId, callConnectedAt]);
+
+  useEffect(() => {
+    if (!token) return undefined;
+    let active = true;
+    const pollCallSignals = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/messages/calls/signals?afterId=${callSignalCursorRef.current}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return;
+        const signals = await response.json().catch(() => []);
+        if (!active || !Array.isArray(signals)) return;
+        for (const signal of signals) {
+          callSignalCursorRef.current = Math.max(callSignalCursorRef.current, Number(signal.id) || 0);
+          const current = activeCallRef.current;
+          if (signal.type === "OFFER") {
+            if (current || incomingCallRef.current) continue;
+            const incoming = { callId: signal.callId, senderId: signal.senderId, senderUsername: signal.senderUsername, payload: signal.payload };
+            incomingCallRef.current = incoming;
+            setIncomingCall(incoming);
+            setCallError("");
+            setCallPhase("incoming");
+            setMessagesPanelOpen(true);
+            setActiveConversation({ userId: signal.senderId, username: signal.senderUsername || "PowerMe member", fullName: "", profilePhotoUrl: null });
+            loadMessageConversations();
+            continue;
+          }
+          if (!current || signal.callId !== current.callId || signal.senderId !== current.userId) continue;
+          const connection = callPeerConnectionRef.current;
+          if (signal.type === "ANSWER" && connection && !connection.remoteDescription) {
+            await connection.setRemoteDescription(JSON.parse(signal.payload));
+            const queued = pendingCallIceRef.current[current.callId] || [];
+            delete pendingCallIceRef.current[current.callId];
+            for (const candidate of queued) await connection.addIceCandidate(candidate);
+          } else if (signal.type === "ICE" && connection) {
+            const candidate = new RTCIceCandidate(JSON.parse(signal.payload));
+            if (connection.remoteDescription) await connection.addIceCandidate(candidate);
+            else pendingCallIceRef.current[current.callId] = [...(pendingCallIceRef.current[current.callId] || []), candidate];
+          } else if (signal.type === "END" || signal.type === "DECLINE") {
+            setCallError(signal.type === "DECLINE" ? "The other person declined the call." : "The voice call ended.");
+            await closeVoiceCall(false);
+          }
+        }
+      } catch { /* Signaling retries on the next poll. */ }
+    };
+    pollCallSignals();
+    const timer = window.setInterval(pollCallSignals, 1200);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [token]);
+
+  const loadPosts = useCallback(async (page = 0, append = false) => {
+    if (append) setPostsLoadingMore(true);
+    else setLoading(true);
+    setPostsLoadFailure(null);
     try {
       setError("");
 
-      const response = await fetch(`${API_BASE_URL}/posts`, {
+      const response = await fetch(`${API_BASE_URL}/posts?page=${page}&size=12`, {
         headers: token
           ? { Authorization: `Bearer ${token}` }
           : {},
@@ -328,26 +763,49 @@ function App() {
       }
 
       const data = await response.json();
-      const loadedPosts = Array.isArray(data) ? data : [];
-      setPosts(loadedPosts);
-
-      const commentResponses = await Promise.all(
-        loadedPosts.map(async (post) => {
-          const commentResponse = await fetch(`${API_BASE_URL}/posts/${post.id}/comments`);
-          if (!commentResponse.ok) return [post.id, []];
-          const comments = await commentResponse.json();
-          return [post.id, Array.isArray(comments) ? comments : []];
-        })
-      );
-      setCommentsByPost(Object.fromEntries(commentResponses));
+      const loadedPosts = Array.isArray(data.items) ? data.items : [];
+      setPosts((current) => append
+        ? [...current, ...loadedPosts.filter((post) => !current.some((item) => item.id === post.id))]
+        : loadedPosts);
+      setPostsPage(data.page ?? page);
+      setPostsHasMore(Boolean(data.hasMore));
     } catch (err) {
-      setError(
-        `${err.message} Make sure the PowerMe backend is running on port 8080.`
-      );
+      setPostsLoadFailure({
+        message: `${err.message} Make sure the PowerMe backend is running on port 8080.`,
+        page,
+        append,
+      });
     } finally {
-      setLoading(false);
+      if (append) setPostsLoadingMore(false);
+      else setLoading(false);
     }
   }, [token]);
+
+  async function loadProfilePosts(username, page = 0, append = false) {
+    if (!username) return;
+    setProfilePostsLoading(true);
+    setProfilePostsLoadFailure(null);
+    try {
+      const response = await fetch(`${API_BASE_URL}/posts?page=${page}&size=15&username=${encodeURIComponent(username)}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || data.message || "Could not load profile posts.");
+      const items = Array.isArray(data.items) ? data.items : [];
+      setProfilePosts((current) => append ? [...current, ...items] : items);
+      setProfilePostsPage(data.page ?? page);
+      setProfilePostsHasMore(Boolean(data.hasMore));
+    } catch (err) {
+      setProfilePostsLoadFailure({ message: err.message || "Could not load profile posts.", username, page, append });
+    } finally {
+      setProfilePostsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!token || !profilePageOpen || !profile?.username) return;
+    loadProfilePosts(profile.username);
+  }, [token, profilePageOpen, profile?.username]);
 
   useEffect(() => {
     loadPosts();
@@ -431,6 +889,43 @@ function App() {
     markStorySeen(story.id);
     setStoryViewer(story);
     recordStoryView(story);
+  }
+
+  async function handleToggleStoryLike(story) {
+    if (!token) {
+      setError("Log in to like a Vibe.");
+      return;
+    }
+    if (!story || likingStories.includes(story.id)) return;
+
+    const wasLiked = Boolean(story.liked);
+    const previousCount = Number(story.likeCount || 0);
+    const optimisticLike = !wasLiked;
+    const optimisticCount = Math.max(0, previousCount + (wasLiked ? -1 : 1));
+    const applyLike = (liked, likeCount) => {
+      setStories((current) => current.map((item) => item.id === story.id ? { ...item, liked, likeCount } : item));
+      setStoryViewer((current) => current?.id === story.id ? { ...current, liked, likeCount } : current);
+    };
+
+    setLikingStories((current) => [...current, story.id]);
+    applyLike(optimisticLike, optimisticCount);
+    try {
+      const response = await fetch(`${API_BASE_URL}/stories/${story.id}/likes`, {
+        method: wasLiked ? "DELETE" : "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401 || response.status === 403) {
+        throw new Error("Your session may have expired. Please log in again.");
+      }
+      if (!response.ok) throw new Error(data.message || data.error || "Could not update Vibe like.");
+      applyLike(Boolean(data.liked), Number(data.likeCount ?? optimisticCount));
+    } catch (err) {
+      applyLike(wasLiked, previousCount);
+      setError(err.message || "Could not update Vibe like.");
+    } finally {
+      setLikingStories((current) => current.filter((id) => id !== story.id));
+    }
   }
 
   async function openStoryViewers(storyId) {
@@ -572,6 +1067,7 @@ function App() {
     setProfileSearchOpen(false);
     setFollowListDialog(null);
     setProfileSearchQuery("");
+    setCompetitionPageOpen(false);
     if (profile?.username === username) {
       setViewedProfile(null);
       setProfilePageOpen(true);
@@ -585,7 +1081,10 @@ function App() {
       if (!response.ok) throw new Error("Could not load this profile.");
       const data = await response.json();
       setViewedProfile(data);
-      setProfilePosts(posts.filter((post) => post.username === data.username));
+      setProfilePosts([]);
+      setProfilePostsPage(0);
+      setProfilePostsHasMore(false);
+      await loadProfilePosts(data.username, 0, false);
       const historyEntry = { id: data.id, username: data.username, fullName: data.fullName, profilePhotoUrl: data.profilePhotoUrl };
       setProfileSearchHistory((current) => {
         const next = [historyEntry, ...current.filter((item) => item.username !== data.username)].slice(0, 12);
@@ -643,6 +1142,42 @@ function App() {
     }
   }
 
+  async function openPostComments(post) {
+    if (!post?.id) return;
+    setCommentPost(post);
+    setCommentsByPost((current) => ({ ...current, [post.id]: [] }));
+    setCommentPagesByPost((current) => ({ ...current, [post.id]: { loading: true, page: 0, hasMore: false, totalElements: 0 } }));
+    try {
+      const response = await fetch(`${API_BASE_URL}/posts/${post.id}/comments?page=0&size=20`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || data.message || "Could not load comments.");
+      setCommentsByPost((current) => ({ ...current, [post.id]: Array.isArray(data.items) ? data.items : [] }));
+      setCommentPagesByPost((current) => ({ ...current, [post.id]: { loading: false, page: data.page ?? 0, hasMore: Boolean(data.hasMore), totalElements: Number(data.totalElements || 0), error: "" } }));
+    } catch (err) {
+      setCommentPagesByPost((current) => ({ ...current, [post.id]: { loading: false, page: 0, hasMore: false, totalElements: 0, error: err.message } }));
+    }
+  }
+
+  async function loadOlderComments(postId) {
+    const info = commentPagesByPost[postId];
+    if (!info?.hasMore || info.loading) return;
+    setCommentPagesByPost((current) => ({ ...current, [postId]: { ...info, loading: true, error: "" } }));
+    try {
+      const nextPage = info.page + 1;
+      const response = await fetch(`${API_BASE_URL}/posts/${postId}/comments?page=${nextPage}&size=20`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || data.message || "Could not load older comments.");
+      setCommentsByPost((current) => ({ ...current, [postId]: [...(Array.isArray(data.items) ? data.items : []), ...(current[postId] || [])] }));
+      setCommentPagesByPost((current) => ({ ...current, [postId]: { loading: false, page: data.page ?? nextPage, hasMore: Boolean(data.hasMore), totalElements: Number(data.totalElements || info.totalElements || 0), error: "" } }));
+    } catch (err) {
+      setCommentPagesByPost((current) => ({ ...current, [postId]: { ...info, loading: false, error: err.message } }));
+    }
+  }
+
   function removeProfileFromHistory(username) {
     setProfileSearchHistory((current) => {
       const next = current.filter((item) => item.username !== username);
@@ -651,50 +1186,71 @@ function App() {
     });
   }
 
-  async function loadMessageConversations() {
+  async function loadMessageConversations(page = 0, append = false) {
     if (!token) return;
-    setMessageConversationsLoading(true);
-    setDirectMessageError("");
+    if (append) setConversationsLoadingMore(true);
+    else setMessageConversationsLoading(true);
+    setConversationListFailure(null);
     try {
-      const response = await fetch(`${API_BASE_URL}/messages/conversations`, {
+      const response = await fetch(`${API_BASE_URL}/messages/conversations?page=${page}&size=20`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = await response.json().catch(() => []);
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || data.detail || "Could not load your messages.");
-      setMessageConversations(Array.isArray(data) ? data : []);
+      const items = Array.isArray(data.items) ? data.items : [];
+      setMessageConversations((current) => append
+        ? [...current, ...items.filter((item) => !current.some((existing) => existing.userId === item.userId))]
+        : items);
+      setConversationsPage(data.page ?? page);
+      setConversationsHasMore(Boolean(data.hasMore));
     } catch (err) {
-      setDirectMessageError(err.message || "Could not load your messages.");
+      setConversationListFailure({ message: err.message || "Could not load your messages.", page, append });
     } finally {
       setMessageConversationsLoading(false);
+      setConversationsLoadingMore(false);
     }
   }
 
-  async function loadConversationMessages(userId) {
+  async function loadConversationMessages(userId, page = 0, appendOlder = false) {
     if (!token || !userId) return;
-    setConversationLoading(true);
+    if (appendOlder) setConversationOlderLoading(true);
+    else setConversationLoading(true);
     setDirectMessageError("");
+    setConversationLoadFailure(null);
     try {
-      const response = await fetch(`${API_BASE_URL}/messages/with/${userId}`, {
+      const response = await fetch(`${API_BASE_URL}/messages/with/${userId}?page=${page}&size=30`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = await response.json().catch(() => []);
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || data.detail || "Could not load this conversation.");
-      setConversationMessages(Array.isArray(data) ? data : []);
+      const items = Array.isArray(data.items) ? data.items : [];
+      setConversationMessages((current) => appendOlder ? [...items, ...current] : items);
+      setConversationPage(data.page ?? page);
+      setConversationHasOlder(Boolean(data.hasMore));
       setMessageConversations((current) => current.map((conversation) => (
         conversation.userId === userId ? { ...conversation, unreadCount: 0 } : conversation
       )));
     } catch (err) {
-      setDirectMessageError(err.message || "Could not load this conversation.");
+      setConversationLoadFailure({ message: err.message || "Could not load this conversation.", page, appendOlder });
     } finally {
       setConversationLoading(false);
+      setConversationOlderLoading(false);
     }
+  }
+
+  function loadOlderConversationMessages() {
+    if (!activeConversation || conversationOlderLoading || !conversationHasOlder) return;
+    loadConversationMessages(activeConversation.userId, conversationPage + 1, true);
   }
 
   function openMessagesPanel() {
     setMessagesPanelOpen(true);
     setActiveConversation(null);
     setConversationMessages([]);
+    setConversationPage(0);
+    setConversationHasOlder(false);
     setDirectMessageDraft("");
+      setMessageTyping(false);
     loadMessageConversations();
   }
 
@@ -709,6 +1265,8 @@ function App() {
       profilePhotoUrl: participant.profilePhotoUrl || null,
     });
     setConversationMessages([]);
+    setConversationPage(0);
+    setConversationHasOlder(false);
     setDirectMessageDraft("");
     loadMessageConversations();
     loadConversationMessages(userId);
@@ -734,11 +1292,176 @@ function App() {
       if (!response.ok) throw new Error(data.message || data.detail || "Could not send this message.");
       setConversationMessages((current) => [...current, data]);
       setDirectMessageDraft("");
+      setMessageTyping(false);
       loadMessageConversations();
     } catch (err) {
       setDirectMessageError(err.message || "Could not send this message.");
     } finally {
       setMessageSending(false);
+    }
+  }
+
+  async function sendCallSignal(toUserId, callId, type, payload = "") {
+    const response = await fetch(`${API_BASE_URL}/messages/calls/signals`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ toUserId, callId, type, payload }),
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.detail || data.message || "Could not connect the call.");
+    }
+  }
+
+  async function requestCallAudioStream() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("Microphone access is unavailable. Open PowerMe on localhost or HTTPS, then try again.");
+    }
+    return navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false,
+    });
+  }
+
+  function createVoicePeerConnection(call) {
+    const connection = new RTCPeerConnection({ iceServers: [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" },
+    ] });
+    callPeerConnectionRef.current = connection;
+    callLocalStreamRef.current?.getTracks().forEach((track) => connection.addTrack(track, callLocalStreamRef.current));
+    connection.ontrack = (event) => {
+      const stream = event.streams?.[0];
+      if (stream) {
+        setCallRemoteStream(stream);
+        setCallPhase("connected");
+        setCallConnectedAt((current) => current || Date.now());
+        setCallError("");
+      }
+    };
+    connection.onicecandidate = (event) => {
+      if (event.candidate && activeCallRef.current?.callId === call.callId) {
+        void sendCallSignal(call.userId, call.callId, "ICE", JSON.stringify(event.candidate.toJSON())).catch((err) => setCallError(err.message));
+      }
+    };
+    connection.onconnectionstatechange = () => {
+      if (activeCallRef.current?.callId !== call.callId) return;
+      if (connection.connectionState === "connected") {
+        setCallPhase("connected");
+        setCallConnectedAt((current) => current || Date.now());
+        setCallError("");
+      } else if (connection.connectionState === "connecting") {
+        setCallPhase("connecting");
+      } else if (connection.connectionState === "disconnected") {
+        setCallPhase("reconnecting");
+      } else if (connection.connectionState === "failed") {
+        setCallPhase("failed");
+        setCallError("The voice connection failed. Check your network and try calling again.");
+      }
+    };
+    return connection;
+  }
+
+  async function acceptVoiceCall() {
+    const call = incomingCallRef.current;
+    if (!call || callStarting) return;
+    setCallStarting(true);
+    setCallError("");
+    setCallPhase("connecting");
+    try {
+      const stream = await requestCallAudioStream();
+      callLocalStreamRef.current = stream;
+      const currentCall = { callId: call.callId, userId: call.senderId, username: call.senderUsername };
+      activeCallRef.current = currentCall;
+      setActiveCall(currentCall);
+      incomingCallRef.current = null;
+      setIncomingCall(null);
+      const connection = createVoicePeerConnection(currentCall);
+      await connection.setRemoteDescription(JSON.parse(call.payload));
+      const answer = await connection.createAnswer();
+      await connection.setLocalDescription(answer);
+      await sendCallSignal(currentCall.userId, currentCall.callId, "ANSWER", JSON.stringify(connection.localDescription));
+      const queued = pendingCallIceRef.current[currentCall.callId] || [];
+      delete pendingCallIceRef.current[currentCall.callId];
+      for (const candidate of queued) await connection.addIceCandidate(candidate);
+    } catch (err) {
+      setCallError(describeVoiceCallError(err, "Could not start the voice call."));
+      void closeVoiceCall(false);
+    } finally {
+      setCallStarting(false);
+    }
+  }
+
+  async function startVoiceCall() {
+    if (!activeConversation || activeCallRef.current || callStarting) return;
+    setCallStarting(true);
+    setCallError("");
+    setCallPhase("calling");
+    setCallConnectedAt(null);
+    setCallDurationSeconds(0);
+    try {
+      const stream = await requestCallAudioStream();
+      callLocalStreamRef.current = stream;
+      const call = { callId: crypto.randomUUID(), userId: activeConversation.userId, username: activeConversation.username };
+      activeCallRef.current = call;
+      setActiveCall(call);
+      const connection = createVoicePeerConnection(call);
+      const offer = await connection.createOffer();
+      await connection.setLocalDescription(offer);
+      await sendCallSignal(call.userId, call.callId, "OFFER", JSON.stringify(connection.localDescription));
+      setCallPhase("ringing");
+    } catch (err) {
+      setCallError(describeVoiceCallError(err, "Could not start the voice call."));
+      void closeVoiceCall(false);
+    } finally {
+      setCallStarting(false);
+    }
+  }
+
+  async function closeVoiceCall(sendSignal = true, signalType = "END") {
+    const call = activeCallRef.current;
+    activeCallRef.current = null;
+    incomingCallRef.current = null;
+    setActiveCall(null);
+    setIncomingCall(null);
+    setCallRemoteStream(null);
+    setCallMuted(false);
+    setCallStarting(false);
+    setCallPhase("idle");
+    setCallConnectedAt(null);
+    setCallDurationSeconds(0);
+    const connection = callPeerConnectionRef.current;
+    callPeerConnectionRef.current = null;
+    if (connection) {
+      connection.ontrack = null;
+      connection.onicecandidate = null;
+      connection.close();
+    }
+    callLocalStreamRef.current?.getTracks().forEach((track) => track.stop());
+    callLocalStreamRef.current = null;
+    if (callRemoteAudioRef.current) callRemoteAudioRef.current.srcObject = null;
+    if (sendSignal && call) {
+      try { await sendCallSignal(call.userId, call.callId, signalType); }
+      catch (err) { setCallError(err.message || "Could not end the call cleanly."); }
+    }
+  }
+
+  function declineVoiceCall() {
+    const call = incomingCallRef.current;
+    incomingCallRef.current = null;
+    setIncomingCall(null);
+    setCallPhase("idle");
+    if (call) void sendCallSignal(call.senderId, call.callId, "DECLINE").catch((err) => setCallError(err.message || "Could not decline the call."));
+  }
+
+  function handleMessageDraftChange(value) {
+    setDirectMessageDraft(value);
+    setMessageTyping(Boolean(value.trim()));
+    if (messageTypingTimerRef.current) window.clearTimeout(messageTypingTimerRef.current);
+    if (value.trim()) {
+      messageTypingTimerRef.current = window.setTimeout(() => setMessageTyping(false), 1800);
+    } else {
+      messageTypingTimerRef.current = null;
     }
   }
 
@@ -781,6 +1504,26 @@ function App() {
     }
   }
 
+  useEffect(() => {
+    if (!token || !profilePageOpen) return undefined;
+    let active = true;
+    loadPowerliftingProfile().then((data) => {
+      if (!active || !data) return;
+      setProfile((current) => current ? {
+        ...current,
+        powerliftingStats: {
+          bodyWeightKg: data.bodyWeightKg,
+          squatPrKg: data.squatPrKg,
+          benchPrKg: data.benchPrKg,
+          deadliftPrKg: data.deadliftPrKg,
+          updatedAt: data.updatedAt,
+          coachingPlan: data.coachingPlan || "FREE",
+        },
+      } : current);
+    });
+    return () => { active = false; };
+  }, [token, profilePageOpen]);
+
   async function openCoursesPanel() {
     setCoursesNotice("");
     setCoursesPanelOpen(true);
@@ -800,6 +1543,88 @@ function App() {
       return;
     }
     toggleCourse(courseId);
+  }
+
+  function adjustPowerliftingWeight(current, setValue, min, max, step, direction) {
+    const numericValue = current === "" ? min : Number(current);
+    const safeValue = Number.isFinite(numericValue) ? numericValue : min;
+    const nextValue = Math.max(min, Math.min(max, safeValue + direction * step));
+    setValue(String(Number(nextValue.toFixed(2))));
+  }
+
+  function renderPowerliftingNumberField({ id, label, value, setValue, min, max, step }) {
+    const numericValue = Number(value);
+    return (
+      <div className="powerlifting-number-field">
+        <label htmlFor={id}>{label}</label>
+        <div className="powerlifting-number-control">
+          <input
+            id={id}
+            type="number"
+            min={min}
+            max={max}
+            step={step}
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            placeholder="Enter kg"
+            required
+          />
+          <span className="powerlifting-step-buttons">
+            <button
+              type="button"
+              className="powerlifting-step-up"
+              aria-label={`Increase ${label}`}
+              disabled={Number.isFinite(numericValue) && numericValue >= max}
+              onClick={() => adjustPowerliftingWeight(value, setValue, min, max, step, 1)}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 9.5 4-4 4 4" /></svg>
+            </button>
+            <button
+              type="button"
+              className="powerlifting-step-down"
+              aria-label={`Decrease ${label}`}
+              disabled={Number.isFinite(numericValue) && numericValue <= min}
+              onClick={() => adjustPowerliftingWeight(value, setValue, min, max, step, -1)}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6.5 4 4 4-4" /></svg>
+            </button>
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  function renderPowerliftingStats(stats, coachingPlan) {
+    if (!stats) return null;
+    const lifts = [
+      { key: "deadlift", label: "Deadlift", value: Number(stats.deadliftPrKg) || 0 },
+      { key: "squat", label: "Squat", value: Number(stats.squatPrKg) || 0 },
+      { key: "bench", label: "Bench", value: Number(stats.benchPrKg) || 0 },
+    ];
+    const total = lifts.reduce((sum, lift) => sum + lift.value, 0);
+    const maxLift = Math.max(1, ...lifts.map((lift) => lift.value));
+    return (
+      <section className="profile-lift-card" aria-label="Powerlifting personal records">
+        <div className="profile-lift-card-heading">
+          <div><span>CORE LIFTS</span><strong>Powerlifting PRs</strong></div>
+          <div className="profile-lift-total"><small>SBD TOTAL</small><strong>{total.toLocaleString()} kg</strong></div>
+        </div>
+        <div className="profile-lift-rows">
+          {lifts.map((lift) => (
+            <div className={`profile-lift-row lift-${lift.key}`} key={lift.key}>
+              <span className="profile-lift-initial">{lift.label.charAt(0)}</span>
+              <span className="profile-lift-name">{lift.label}</span>
+              <span className="profile-lift-track"><span style={{ width: `${Math.max(4, (lift.value / maxLift) * 100)}%` }} /></span>
+              <strong>{lift.value.toLocaleString()} kg</strong>
+            </div>
+          ))}
+        </div>
+        <div className="profile-lift-meta">
+          <span>Body weight <strong>{Number(stats.bodyWeightKg || 0).toLocaleString()} kg</strong></span>
+          {coachingPlan && <span>{coachingPlan === "PAID" ? "Paid" : "Free"} coaching</span>}
+        </div>
+      </section>
+    );
   }
 
   async function handleSavePowerliftingProfile(event) {
@@ -860,18 +1685,62 @@ function App() {
       }
 
       setPowerliftingProfile(data);
+      setProfile((current) => current ? {
+        ...current,
+        powerliftingStats: {
+          bodyWeightKg: data.bodyWeightKg ?? bodyWeightKg,
+          squatPrKg: data.squatPrKg ?? squatPrKg,
+          benchPrKg: data.benchPrKg ?? benchPrKg,
+          deadliftPrKg: data.deadliftPrKg ?? deadliftPrKg,
+          updatedAt: data.updatedAt,
+          coachingPlan: data.coachingPlan || current.powerliftingStats?.coachingPlan || "FREE",
+        },
+      } : current);
       setSelectedCourses((current) => {
         const next = current.includes("powerlifting") ? current : [...current, "powerlifting"];
         localStorage.setItem("powermeCourses", JSON.stringify(next));
         return next;
       });
       setPowerliftingModalOpen(false);
-      setCoursesNotice("Powerlifting course selected and details saved.");
-      setMessage("Powerlifting course selected and details saved.");
+      setCoursesPanelOpen(false);
+      setCoachingChoiceOpen(true);
     } catch (err) {
       setPlError(err.message);
     } finally {
       setPlSaving(false);
+    }
+  }
+
+  async function handleChooseCoachingPlan(plan) {
+    if (!token || coachingPlanSaving) return;
+    setCoachingPlanSaving(true);
+    setPlError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/courses/powerlifting/coaching`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ plan }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || data.message || "Could not save your coaching choice.");
+      setPowerliftingProfile(data);
+      setProfile((current) => current ? {
+        ...current,
+        powerliftingStats: {
+          bodyWeightKg: data.bodyWeightKg,
+          squatPrKg: data.squatPrKg,
+          benchPrKg: data.benchPrKg,
+          deadliftPrKg: data.deadliftPrKg,
+          updatedAt: data.updatedAt,
+          coachingPlan: data.coachingPlan || "FREE",
+        },
+      } : current);
+      setCoachingChoiceOpen(false);
+      setMessage(plan === "PAID" ? "Paid coaching interest saved. A coach can discuss availability and pricing with you." : "Free coaching selected.");
+    } catch (err) {
+      setPlError(err.message || "Could not save your coaching choice.");
+    } finally {
+      setCoachingPlanSaving(false);
     }
   }
 
@@ -885,7 +1754,7 @@ function App() {
     setPowerliftingModalOpen(false);
   }
 
-  async function handleCreateStory(event) {
+  async function handleChooseStoryImage(event) {
     const image = event.target.files?.[0];
     event.target.value = "";
     if (!image) return;
@@ -895,12 +1764,164 @@ function App() {
       setError("Log in to share a Vibe.");
       return;
     }
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(image.type)) {
+      setError("Choose a JPEG, PNG, WebP, or GIF image.");
+      return;
+    }
+    if (image.size > 5 * 1024 * 1024) {
+      setError("Choose an image up to 5 MB.");
+      return;
+    }
 
-    const formData = new FormData();
-    formData.append("image", image);
+    setError("");
+    const url = URL.createObjectURL(image);
+    try {
+      const preview = new Image();
+      preview.src = url;
+      await preview.decode();
+      setStoryCrop({ url, width: preview.naturalWidth, height: preview.naturalHeight });
+      setStoryCropZoom(1);
+      setStoryCropOffset({ x: 0, y: 0 });
+    } catch {
+      URL.revokeObjectURL(url);
+      setError("This image could not be opened. Choose another image.");
+    }
+  }
+
+  function handleChooseStoryMedia(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.type.startsWith("video/")) {
+      if (file.type !== "video/mp4") {
+        setStoryVideoError("Choose an MP4 video encoded with H.264 and AAC.");
+        return;
+      }
+      if (file.size > MAX_POST_VIDEO_BYTES) {
+        setStoryVideoError("Choose a story video up to 50 MB.");
+        return;
+      }
+      setStoryVideoError("");
+      setStoryVideoDuration(null);
+      setStoryVideoDimensions(null);
+      setStoryVideoDraft({ file, url: URL.createObjectURL(file) });
+      return;
+    }
+    void handleChooseStoryImage({ target: { files: [file], value: "" } });
+  }
+
+  async function handleCreateStoryVideo() {
+    if (!storyVideoDraft?.file || storyUploading) return;
+    setStoryUploading(true);
+    setStoryVideoError("");
+    try {
+      const formData = new FormData();
+      formData.append("video", storyVideoDraft.file, storyVideoDraft.file.name || "vibe.mp4");
+      const response = await fetch(`${API_BASE_URL}/stories`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || data.message || "Unable to upload Vibe video.");
+      setStoryVideoDraft(null);
+      await loadStories();
+    } catch (err) {
+      setStoryVideoError(err.message || "Unable to upload Vibe video.");
+    } finally {
+      setStoryUploading(false);
+    }
+  }
+
+  function closeStoryVideo() {
+    setStoryVideoDraft(null);
+    setStoryVideoDuration(null);
+    setStoryVideoDimensions(null);
+    setStoryVideoError("");
+  }
+
+  function getClampedStoryCropOffset(x, y, zoom = storyCropZoom) {
+    const viewport = storyCropViewportRef.current;
+    if (!viewport || !storyCrop?.width || !storyCrop?.height) return { x, y };
+
+    const bounds = viewport.getBoundingClientRect();
+    const coverScale = Math.max(bounds.width / storyCrop.width, bounds.height / storyCrop.height) * zoom;
+    const maxX = Math.max(0, (storyCrop.width * coverScale - bounds.width) / 2);
+    const maxY = Math.max(0, (storyCrop.height * coverScale - bounds.height) / 2);
+    return {
+      x: Math.max(-maxX, Math.min(maxX, x)),
+      y: Math.max(-maxY, Math.min(maxY, y)),
+    };
+  }
+
+  function handleStoryCropPointerDown(event) {
+    if (!storyCrop?.width) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    storyCropDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      offsetX: storyCropOffset.x,
+      offsetY: storyCropOffset.y,
+    };
+  }
+
+  function handleStoryCropPointerMove(event) {
+    const drag = storyCropDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    setStoryCropOffset(getClampedStoryCropOffset(
+      drag.offsetX + event.clientX - drag.startX,
+      drag.offsetY + event.clientY - drag.startY,
+    ));
+  }
+
+  function closeStoryCrop() {
+    storyCropDragRef.current = null;
+    setStoryCrop(null);
+  }
+
+  async function handleCreateStory() {
+    if (!storyCrop?.width || !storyCrop?.height || storyUploading) return;
+
+    const outputWidth = 1080;
+    const outputHeight = 1920;
+    const coverScale = Math.max(outputWidth / storyCrop.width, outputHeight / storyCrop.height) * storyCropZoom;
+    const drawWidth = storyCrop.width * coverScale;
+    const drawHeight = storyCrop.height * coverScale;
+    const previewBounds = storyCropViewportRef.current?.getBoundingClientRect();
+    const previewToOutput = previewBounds?.width ? outputWidth / previewBounds.width : 1;
+    const offsetX = storyCropOffset.x * previewToOutput;
+    const offsetY = storyCropOffset.y * previewToOutput;
+    const drawX = Math.max(outputWidth - drawWidth, Math.min(0, (outputWidth - drawWidth) / 2 + offsetX));
+    const drawY = Math.max(outputHeight - drawHeight, Math.min(0, (outputHeight - drawHeight) / 2 + offsetY));
+    const canvas = document.createElement("canvas");
+    canvas.width = outputWidth;
+    canvas.height = outputHeight;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      setError("Your browser could not prepare this Vibe image.");
+      return;
+    }
+
     setStoryUploading(true);
     setError("");
     try {
+      const source = new Image();
+      source.src = storyCrop.url;
+      await source.decode();
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(source, drawX, drawY, drawWidth, drawHeight);
+
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob((result) => result ? resolve(result) : reject(new Error("Could not prepare the Vibe image.")), "image/jpeg", 0.88);
+      });
+      if (blob.size > 5 * 1024 * 1024) {
+        throw new Error("This crop is still larger than 5 MB. Zoom in or choose another image.");
+      }
+
+      const formData = new FormData();
+      formData.append("image", blob, "vibe.jpg");
       const response = await fetch(`${API_BASE_URL}/stories`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
@@ -910,21 +1931,45 @@ function App() {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.detail || data.message || "Unable to upload Vibe.");
       }
+      closeStoryCrop();
       await loadStories();
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Unable to prepare Vibe.");
     } finally {
       setStoryUploading(false);
     }
   }
 
   useEffect(() => {
-    const syncProfilePage = () => {
+    const syncMainPage = () => {
       setProfilePageOpen(window.location.hash === "#profile");
+      setCompetitionPageOpen(window.location.hash === "#competitions");
     };
-    window.addEventListener("hashchange", syncProfilePage);
-    return () => window.removeEventListener("hashchange", syncProfilePage);
+    window.addEventListener("hashchange", syncMainPage);
+    return () => window.removeEventListener("hashchange", syncMainPage);
   }, []);
+
+  function openCompetitionPage() {
+    setViewedProfile(null);
+    setProfilePageOpen(false);
+    setCompetitionPageOpen(true);
+    window.location.hash = "competitions";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  useEffect(() => {
+    const objectUrl = storyCrop?.url;
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [storyCrop?.url]);
+
+  useEffect(() => {
+    const objectUrl = storyVideoDraft?.url;
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [storyVideoDraft?.url]);
 
   useEffect(() => {
     if (!token) {
@@ -1236,6 +2281,11 @@ function App() {
   }
 
   function handleLogout() {
+    if (messageTypingTimerRef.current) window.clearTimeout(messageTypingTimerRef.current);
+    void closeVoiceCall(true, "END");
+    setStoryCrop(null);
+    closeStoryVideo();
+    setMessageTyping(false);
     sessionStorage.removeItem("powermeToken");
     setToken("");
     setSeenStoryIds([]);
@@ -1253,6 +2303,7 @@ function App() {
     setDirectMessageError("");
     
     setProfilePageOpen(false);
+    setCompetitionPageOpen(false);
     setViewedProfile(null);
     setProfilePosts([]);
     setFollowListDialog(null);
@@ -1277,10 +2328,31 @@ function App() {
     setContent("");
     setPhoto(null);
     setPhotoPreview("");
+    setPhotoPreviewReady(false);
     setVideoFile(null);
     setVideoPreview("");
     setVideoDurationSeconds(null);
     setVideoDimensions(null);
+    setPostVideoPreviewError("");
+  }
+
+  function handleChoosePostPhoto(event) {
+    const selected = event.target.files?.[0] || null;
+    if (!selected) return;
+    event.target.value = "";
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(selected.type)) {
+      setError("Choose a JPEG, PNG, WebP, or GIF photo.");
+      return;
+    }
+    if (selected.size > 5 * 1024 * 1024) {
+      setError("Photo must be 5 MB or smaller.");
+      return;
+    }
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhoto(selected);
+    setPhotoPreview(URL.createObjectURL(selected));
+    setPhotoPreviewReady(false);
+    setError("");
   }
 
   function openPostComposer() {
@@ -1309,6 +2381,10 @@ function App() {
 
     if (!photo) {
       setError("Select a photo before publishing.");
+      return;
+    }
+    if (!photoPreviewReady) {
+      setError("Wait for the photo preview to finish loading before posting.");
       return;
     }
 
@@ -1361,6 +2437,14 @@ function App() {
     }
     if (!videoFile) {
       setError("Select an MP4 video before publishing.");
+      return;
+    }
+    if (videoFile.type !== "video/mp4") {
+      setError("Choose an MP4 video for the post preview.");
+      return;
+    }
+    if (postVideoPreviewError) {
+      setError(postVideoPreviewError);
       return;
     }
     if (videoFile.size > MAX_POST_VIDEO_BYTES) {
@@ -1550,6 +2634,12 @@ function App() {
         ...current,
         [postId]: [...(current[postId] || []), data],
       }));
+      setCommentPagesByPost((current) => {
+        const info = current[postId] || { page: 0, hasMore: false, totalElements: 0 };
+        return { ...current, [postId]: { ...info, totalElements: Number(info.totalElements || 0) + 1 } };
+      });
+      setPosts((current) => current.map((post) => post.id === postId ? { ...post, commentCount: Number(post.commentCount || 0) + 1 } : post));
+      setProfilePosts((current) => current.map((post) => post.id === postId ? { ...post, commentCount: Number(post.commentCount || 0) + 1 } : post));
       setCommentDrafts((current) => ({ ...current, [postId]: "" }));
     } catch (err) {
       setError(err.message);
@@ -1563,7 +2653,7 @@ function App() {
   return (
     <div className="powerme-app">
       <header className="topbar">
-        <a className="brand" href="#home" onClick={() => { setViewedProfile(null); setProfilePageOpen(false); }}>
+        <a className="brand" href="#home" onClick={() => { setViewedProfile(null); setProfilePageOpen(false); setCompetitionPageOpen(false); }}>
           POWER<span>ME</span>
         </a>
 
@@ -1681,6 +2771,7 @@ function App() {
                       
                       setProfileMenuOpen(false);
                       setViewedProfile(null);
+                      setCompetitionPageOpen(false);
                       setProfilePageOpen(true);
                       window.location.hash = "profile";
                     }}
@@ -1720,6 +2811,7 @@ function App() {
                   </div>}
                 </div>
               </div>
+              {renderPowerliftingStats(viewedProfile.powerliftingStats, viewedProfile.powerliftingStats?.coachingPlan)}
             </div>
             <div className="public-profile-posts">
               {profilePosts.length ? profilePosts.map((post) => (
@@ -1738,8 +2830,48 @@ function App() {
                     <p>{post.content}</p>
                   )}
                 </button>
-              )) : <p className="profile-empty-posts">No posts yet</p>}
+              )) : profilePostsLoading ? <div className="loading-state profile-empty-posts" role="status"><span className="loading-spinner" aria-hidden="true" />Loading posts…</div>
+                : profilePostsLoadFailure ? <div className="inline-error profile-empty-posts" role="alert"><span>{profilePostsLoadFailure.message}</span><button type="button" onClick={() => loadProfilePosts(profilePostsLoadFailure.username, profilePostsLoadFailure.page, profilePostsLoadFailure.append)}>Retry</button></div>
+                : <p className="profile-empty-posts">No posts yet</p>}
             </div>
+            {profilePosts.length > 0 && profilePostsLoadFailure && <div className="inline-error profile-posts-feedback" role="alert"><span>{profilePostsLoadFailure.message}</span><button type="button" onClick={() => loadProfilePosts(profilePostsLoadFailure.username, profilePostsLoadFailure.page, profilePostsLoadFailure.append)}>Retry</button></div>}
+            {profilePostsHasMore && !profilePostsLoadFailure && <button type="button" className="pagination-control profile-pagination" onClick={() => loadProfilePosts(viewedProfile.username, profilePostsPage + 1, true)} disabled={profilePostsLoading}>{profilePostsLoading && <span className="loading-spinner" aria-hidden="true" />}{profilePostsLoading ? "Loading posts…" : "Load more posts"}</button>}
+          </section>
+        ) : competitionPageOpen ? (
+          <section className="competition-page">
+            <button type="button" className="profile-page-back" onClick={() => { setCompetitionPageOpen(false); window.location.hash = ""; }}>← Back to feed</button>
+            <section className="competition-hub competition-page-hub" aria-label="Upcoming powerlifting competitions">
+              <header className="competition-hub-heading">
+                <div>
+                  <span className="competition-hub-kicker">POWERLIFTING · MEET CALENDAR</span>
+                  <h1>Competition news</h1>
+                  <p>Keep an eye on the meets ahead and plan your next training block.</p>
+                </div>
+                <span className="competition-hub-count">{String(POWERLIFTING_COMPETITIONS.length).padStart(2, "0")} EVENTS</span>
+              </header>
+              <div className="competition-hub-grid">
+                {POWERLIFTING_COMPETITIONS.map((competition, index) => (
+                  <article className="competition-feature-card" key={competition.title}>
+                    <div className="competition-feature-art">
+                      <span className="competition-date-badge">{competition.dateBadge}</span>
+                      <span className="competition-year-label">{competition.yearLabel}</span>
+                      <svg viewBox="0 0 160 72" aria-hidden="true" className="competition-barbell-art">
+                        <path d="M16 36h128M28 20v32M38 14v44M48 24v24M112 24v24M122 14v44M132 20v32" />
+                      </svg>
+                      <span className="competition-art-index">PM / {String(index + 1).padStart(2, "0")}</span>
+                    </div>
+                    <div className="competition-feature-body">
+                      <div className="competition-feature-status"><span className="competition-status-dot" />{competition.status}</div>
+                      <h2>{competition.title}</h2>
+                      <p className="competition-feature-date">{competition.date}</p>
+                      <p className="competition-feature-location">{competition.location}</p>
+                      <p className="competition-feature-detail">{competition.detail}</p>
+                      <a href={competition.url} target="_blank" rel="noreferrer">View official details <span aria-hidden="true">↗</span></a>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
           </section>
         ) : profilePageOpen && profile ? (
           <section className="profile-page">
@@ -1791,7 +2923,7 @@ function App() {
                   </div>
 
                   <div className="instagram-profile-stats">
-                    <span><strong>{loading ? Number(profile.postCount || 0) : posts.filter((post) => post.owned || post.username === profile.username).length}</strong> posts</span>
+                    <span><strong>{Number(profile.postCount || 0)}</strong> posts</span>
                     <button type="button" className="profile-stat-button" onClick={() => openFollowList(profile.id, "followers")}><strong>{Number(profile.followersCount || 0)}</strong> followers</button>
                     <button type="button" className="profile-stat-button" onClick={() => openFollowList(profile.id, "following")}><strong>{Number(profile.followingCount || 0)}</strong> following</button>
                   </div>
@@ -1809,6 +2941,8 @@ function App() {
                   </div>
                 </div>
               </div>
+
+              {renderPowerliftingStats(profile.powerliftingStats || powerliftingProfile, profile.powerliftingStats?.coachingPlan || powerliftingProfile?.coachingPlan)}
 
               <div className="instagram-profile-actions">
                 <button type="button" onClick={() => setProfileEditMode((editing) => !editing)}>
@@ -1875,17 +3009,16 @@ function App() {
             <div className="own-profile-posts-section">
               <div className="own-profile-posts-header">
                 <h2>Posts</h2>
-                <span>{posts.filter((post) => post.owned || post.username === profile.username).length}</span>
+                <span>{Number(profile.postCount || profilePosts.length)}</span>
               </div>
-              {loading ? (
-                <p className="profile-empty-posts">Loading posts…</p>
+              {profilePostsLoading && profilePosts.length === 0 ? (
+                <div className="loading-state profile-empty-posts" role="status"><span className="loading-spinner" aria-hidden="true" />Loading posts…</div>
               ) : (
                 <div className="public-profile-posts">
                   {(() => {
-                    const ownPosts = posts.filter(
-                      (post) => post.owned || post.username === profile.username
-                    );
+                    const ownPosts = profilePosts;
                     if (!ownPosts.length) {
+                      if (profilePostsLoadFailure) return null;
                       return <p className="profile-empty-posts">You haven&apos;t published any posts yet.</p>;
                     }
                     return ownPosts.map((post) => (
@@ -1917,6 +3050,9 @@ function App() {
                   })()}
                 </div>
               )}
+              {profilePostsLoadFailure && profilePosts.length === 0 && <div className="inline-error profile-posts-feedback" role="alert"><span>{profilePostsLoadFailure.message}</span><button type="button" onClick={() => loadProfilePosts(profilePostsLoadFailure.username, profilePostsLoadFailure.page, profilePostsLoadFailure.append)}>Retry</button></div>}
+              {profilePosts.length > 0 && profilePostsLoadFailure && <div className="inline-error profile-posts-feedback" role="alert"><span>{profilePostsLoadFailure.message}</span><button type="button" onClick={() => loadProfilePosts(profilePostsLoadFailure.username, profilePostsLoadFailure.page, profilePostsLoadFailure.append)}>Retry</button></div>}
+              {profilePostsHasMore && !profilePostsLoadFailure && <button type="button" className="pagination-control profile-pagination" onClick={() => loadProfilePosts(profile.username, profilePostsPage + 1, true)} disabled={profilePostsLoading}>{profilePostsLoading && <span className="loading-spinner" aria-hidden="true" />}{profilePostsLoading ? "Loading posts…" : "Load more posts"}</button>}
             </div>
           </section>
         ) : (
@@ -1927,8 +3063,8 @@ function App() {
               <input
                 className="hidden-file-input"
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                onChange={handleCreateStory}
+                accept="image/png,image/jpeg,image/webp,image/gif,video/mp4"
+                onChange={handleChooseStoryMedia}
                 disabled={storyUploading}
               />
               <span className="story-ring story-add-ring" aria-hidden="true">
@@ -2065,7 +3201,7 @@ function App() {
                 <>
                   <div className={`section-heading${registrationPending ? " verification-heading" : authMode === "register" ? " registration-heading" : ""}`}>
                     <h2>{registrationPending ? "Verify your email" : "Create a PowerMe account"}</h2>
-                    <p>{registrationPending ? `Enter the 6-digit code sent to ${email}.` : "Register, then use your email and password to log in."}</p>
+                    <p>{registrationPending ? `Enter the 6-digit code sent to ${email}.` : "Create your account and start building strength with PowerMe."}</p>
                   </div>
 
                   {!registrationPending ? (
@@ -2079,16 +3215,20 @@ function App() {
                           <select
                             id="register-country-code"
                             className="country-code-select"
-                            value={phoneCountryCode}
-                            onChange={(event) => setPhoneCountryCode(event.target.value)}
+                            value={phoneCountryIso}
+                            onChange={(event) => {
+                              const selected = COUNTRY_CODE_OPTIONS.find((option) => option.iso === event.target.value);
+                              setPhoneCountryIso(selected?.iso || "");
+                              setPhoneCountryCode(selected?.code || "");
+                            }}
                             aria-label="Country code"
                             autoComplete="off"
                             required
                           >
                             <option value="" disabled>Code</option>
                             {COUNTRY_CODE_OPTIONS.map((option) => (
-                              <option key={option.code} value={option.code}>
-                                {option.label}
+                              <option key={option.iso} value={option.iso}>
+                                {option.flag} {option.code} · {option.name}
                               </option>
                             ))}
                           </select>
@@ -2195,9 +3335,9 @@ function App() {
 
         {token && <section className="feed-section">
           {loading ? (
-            <div className="empty-state">Loading posts...</div>
+            <div className="loading-state empty-state" role="status"><span className="loading-spinner" aria-hidden="true" />Loading posts…</div>
           ) : posts.length === 0 ? (
-            <div className="empty-state">
+            postsLoadFailure ? <div className="inline-error feed-load-error" role="alert"><span>{postsLoadFailure.message}</span><button type="button" onClick={() => loadPosts(postsLoadFailure.page, postsLoadFailure.append)}>Retry loading posts</button></div> : <div className="empty-state">
               <h3>No posts yet</h3>
               <p>Be the first to share your training journey.</p>
             </div>
@@ -2313,12 +3453,12 @@ function App() {
                       <button
                         type="button"
                         className="comment-action-button"
-                        onClick={() => setCommentPost(post)}
+                        onClick={() => openPostComments(post)}
                         aria-label={`Comment on post by ${post.username}`}
                       >
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.2A7.5 7.5 0 1 1 20 11.5Z"/></svg>
                       </button>
-                      <span className="action-count" aria-label={`${(commentsByPost[post.id] || []).length} comments`}>{(commentsByPost[post.id] || []).length}</span>
+                      <span className="action-count" aria-label={`${Number(post.commentCount || 0)} comments`}>{Number(post.commentCount || 0)}</span>
                     </div>
 
                   </article>
@@ -2326,6 +3466,8 @@ function App() {
               })}
             </div>
           )}
+          {!loading && posts.length > 0 && postsLoadFailure && <div className="inline-error feed-load-error" role="alert"><span>{postsLoadFailure.message}</span><button type="button" onClick={() => loadPosts(postsLoadFailure.page, postsLoadFailure.append)}>Retry</button></div>}
+          {!loading && postsHasMore && !postsLoadFailure && <button type="button" className="pagination-control feed-pagination" onClick={() => loadPosts(postsPage + 1, true)} disabled={postsLoadingMore}>{postsLoadingMore && <span className="loading-spinner" aria-hidden="true" />}{postsLoadingMore ? "Loading posts…" : "Load more posts"}</button>}
         </section>}
                 </>
         )}
@@ -2346,6 +3488,9 @@ function App() {
         </button>
         <button type="button" className="side-courses-button" onClick={openCoursesPanel} aria-label="Open courses">
           <span aria-hidden="true">◎</span><span>Courses</span>
+        </button>
+        <button type="button" className="side-competitions-button" onClick={openCompetitionPage} aria-label="Open competition news" aria-current={competitionPageOpen ? "page" : undefined}>
+          <span aria-hidden="true">♜</span><span>Competitions</span>
         </button>
       </div>}
 
@@ -2425,58 +3570,10 @@ function App() {
             )}
             <form className="powerlifting-form" onSubmit={handleSavePowerliftingProfile}>
               <div className="powerlifting-grid">
-                <label>
-                  Current body weight (kg)
-                  <input
-                    type="number"
-                    min="20"
-                    max="350"
-                    step="0.1"
-                    value={plBodyWeight}
-                    onChange={(event) => setPlBodyWeight(event.target.value)}
-                    placeholder="e.g. 75"
-                    required
-                  />
-                </label>
-                <label>
-                  Squat PR (kg)
-                  <input
-                    type="number"
-                    min="0"
-                    max="600"
-                    step="0.5"
-                    value={plSquatPr}
-                    onChange={(event) => setPlSquatPr(event.target.value)}
-                    placeholder="e.g. 140"
-                    required
-                  />
-                </label>
-                <label>
-                  Bench PR (kg)
-                  <input
-                    type="number"
-                    min="0"
-                    max="500"
-                    step="0.5"
-                    value={plBenchPr}
-                    onChange={(event) => setPlBenchPr(event.target.value)}
-                    placeholder="e.g. 100"
-                    required
-                  />
-                </label>
-                <label>
-                  Deadlift PR (kg)
-                  <input
-                    type="number"
-                    min="0"
-                    max="600"
-                    step="0.5"
-                    value={plDeadliftPr}
-                    onChange={(event) => setPlDeadliftPr(event.target.value)}
-                    placeholder="e.g. 180"
-                    required
-                  />
-                </label>
+                {renderPowerliftingNumberField({ id: "pl-body-weight", label: "Current body weight (kg)", value: plBodyWeight, setValue: setPlBodyWeight, min: 20, max: 350, step: 0.1 })}
+                {renderPowerliftingNumberField({ id: "pl-squat-pr", label: "Squat PR (kg)", value: plSquatPr, setValue: setPlSquatPr, min: 0, max: 600, step: 0.5 })}
+                {renderPowerliftingNumberField({ id: "pl-bench-pr", label: "Bench PR (kg)", value: plBenchPr, setValue: setPlBenchPr, min: 0, max: 500, step: 0.5 })}
+                {renderPowerliftingNumberField({ id: "pl-deadlift-pr", label: "Deadlift PR (kg)", value: plDeadliftPr, setValue: setPlDeadliftPr, min: 0, max: 600, step: 0.5 })}
               </div>
 
               <label>
@@ -2553,40 +3650,84 @@ function App() {
         </div>
       )}
 
+      {token && coachingChoiceOpen && (
+        <div className="coaching-choice-backdrop" role="dialog" aria-modal="true" aria-labelledby="coaching-choice-title">
+          <section className="coaching-choice-dialog">
+            <button type="button" className="coaching-choice-close" onClick={() => setCoachingChoiceOpen(false)} aria-label="Close coaching options">×</button>
+            <span className="coaching-choice-kicker">POWERLIFTING SETUP SAVED</span>
+            <h2 id="coaching-choice-title">Choose your coaching path</h2>
+            <p>Your bodyweight and lift records are saved to your profile. You can change this choice later.</p>
+            {plError && <div className="notice error-notice" role="alert">{plError}</div>}
+            <div className="coaching-choice-cards">
+              <article className="coaching-choice-card">
+                <span className="coaching-choice-icon" aria-hidden="true">↗</span>
+                <h3>Free coaching</h3>
+                <p>Start with community guidance and self paced training resources.</p>
+                <button type="button" className="primary-button" onClick={() => handleChooseCoachingPlan("FREE")} disabled={coachingPlanSaving}>
+                  {coachingPlanSaving ? "Saving…" : "Choose free"}
+                </button>
+              </article>
+              <article className="coaching-choice-card is-paid">
+                <span className="coaching-choice-icon" aria-hidden="true">✦</span>
+                <h3>Paid coaching</h3>
+                <p>Save your interest and connect with a coach to discuss availability and pricing.</p>
+                <button type="button" className="coaching-paid-button" onClick={() => handleChooseCoachingPlan("PAID")} disabled={coachingPlanSaving}>
+                  {coachingPlanSaving ? "Saving…" : "Explore paid coaching"}
+                </button>
+              </article>
+            </div>
+          </section>
+        </div>
+      )}
+
       {token && messagesPanelOpen && <div className="messages-dialog-backdrop" role="dialog" aria-modal="true" aria-label="Messages" onMouseDown={(event) => { if (event.target === event.currentTarget) setMessagesPanelOpen(false); }}>
         <section className="messages-dialog">
           <header className="messages-dialog-header">
             {activeConversation ? <button type="button" className="messages-back-button" onClick={() => { setActiveConversation(null); setConversationMessages([]); loadMessageConversations(); }} aria-label="Back to conversations">←</button> : <span className="messages-header-spacer" />}
             <div className="messages-header-title">
               <h2>{activeConversation?.username || "Messages"}</h2>
-              {activeConversation?.fullName && <small>{activeConversation.fullName}</small>}
+              {activeConversation && <small className={`message-presence ${peerPresence.online ? "is-online" : ""}`}>
+                <span aria-hidden="true" />
+                {peerPresence.typing ? "Typing…" : peerPresence.online ? "Online" : activeConversation.fullName || "Offline"}
+              </small>}
+              {activeConversation && callStarting && <small className="call-setup-status" role="status"><span className="loading-spinner" aria-hidden="true" />Starting voice call…</small>}
+              {activeConversation && callError && !activeCall && <small className="message-call-error" role="alert">{callError}</small>}
             </div>
-            <button type="button" onClick={() => setMessagesPanelOpen(false)} aria-label="Close messages">×</button>
+            <div className="messages-header-actions">
+              {activeConversation && <button type="button" className="voice-call-button" onClick={startVoiceCall} disabled={Boolean(activeCall) || callStarting} aria-label={callStarting ? "Starting voice call" : "Start voice call"} title={callStarting ? "Starting voice call" : "Voice call"}>☎</button>}
+              <button type="button" onClick={() => setMessagesPanelOpen(false)} aria-label="Close messages">×</button>
+            </div>
           </header>
           <div className={`messages-layout ${activeConversation ? "conversation-open" : ""}`}>
             <aside className="message-inbox" aria-label="Conversations">
-              {messageConversationsLoading ? <p className="messages-placeholder">Loading conversations…</p> : messageConversations.length ? messageConversations.map((conversation) => (
+              {messageConversationsLoading && messageConversations.length === 0 ? <p className="messages-placeholder loading-state" role="status"><span className="loading-spinner" aria-hidden="true" />Loading conversations…</p> : messageConversations.length ? <>
+                {messageConversations.map((conversation) => (
                 <button key={conversation.userId} type="button" className={`message-conversation-item ${activeConversation?.userId === conversation.userId ? "is-active" : ""}`} onClick={() => openDirectConversation({ id: conversation.userId, username: conversation.username, fullName: conversation.fullName, profilePhotoUrl: conversation.profilePhotoUrl })}>
                   <span className="message-avatar">{conversation.profilePhotoUrl ? <img src={`http://localhost:8080${conversation.profilePhotoUrl}`} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : (conversation.username || "P").charAt(0).toUpperCase()}</span>
                   <span className="message-conversation-copy"><strong>{conversation.username}</strong><small>{conversation.latestMessage}</small></span>
                   {conversation.unreadCount > 0 && <span className="message-unread-count">{conversation.unreadCount}</span>}
                 </button>
-              )) : <p className="messages-placeholder">{directMessageError || "No conversations yet. Open a profile and send a message to start one."}</p>}
+                ))}
+                {conversationListFailure && <div className="inline-error message-error-panel" role="alert"><span>{conversationListFailure.message}</span><button type="button" onClick={() => loadMessageConversations(conversationListFailure.page, conversationListFailure.append)}>Retry</button></div>}
+                {conversationsHasMore && !conversationListFailure && <button type="button" className="pagination-control message-pagination" onClick={() => loadMessageConversations(conversationsPage + 1, true)} disabled={conversationsLoadingMore}>{conversationsLoadingMore && <span className="loading-spinner" aria-hidden="true" />}{conversationsLoadingMore ? "Loading conversations…" : "Load more conversations"}</button>}
+              </> : conversationListFailure ? <div className="inline-error message-error-panel" role="alert"><span>{conversationListFailure.message}</span><button type="button" onClick={() => loadMessageConversations(conversationListFailure.page, conversationListFailure.append)}>Retry</button></div> : <p className="messages-placeholder">No conversations yet. Open a profile and send a message to start one.</p>}
             </aside>
             <section className="message-thread" aria-label="Conversation">
               {!activeConversation ? <div className="message-thread-empty"><span aria-hidden="true">✉</span><strong>Your messages</strong><p>Choose a conversation or send a message from someone’s profile.</p>{directMessageError && <p className="messages-error">{directMessageError}</p>}</div> : <>
                 <div className="message-thread-list">
-                  {directMessageError && <p className="messages-error">{directMessageError}</p>}
-                  {conversationLoading ? <p className="messages-placeholder">Loading messages…</p> : conversationMessages.length ? conversationMessages.map((directMessage) => {
+                  {directMessageError && <p className="messages-error" role="alert">{directMessageError}</p>}
+                  {conversationLoadFailure && <div className="inline-error message-error-panel" role="alert"><span>{conversationLoadFailure.message}</span><button type="button" onClick={() => loadConversationMessages(activeConversation.userId, conversationLoadFailure.page, conversationLoadFailure.appendOlder)}>Retry</button></div>}
+                  {conversationHasOlder && !conversationLoadFailure && <button type="button" className="pagination-control message-pagination older-messages-control" onClick={loadOlderConversationMessages} disabled={conversationOlderLoading}>{conversationOlderLoading && <span className="loading-spinner" aria-hidden="true" />}{conversationOlderLoading ? "Loading older messages…" : "Load older messages"}</button>}
+                  {conversationLoading ? <p className="messages-placeholder loading-state" role="status"><span className="loading-spinner" aria-hidden="true" />Loading messages…</p> : conversationMessages.length ? conversationMessages.map((directMessage) => {
                     const isMine = directMessage.senderId === profile?.id || directMessage.senderUsername === profile?.username;
                     return <article key={directMessage.id} className={`chat-message ${isMine ? "is-mine" : "is-theirs"}`}>
                       <p>{directMessage.content}</p>
                       <time>{new Date(directMessage.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
                     </article>;
-                  }) : <p className="messages-placeholder">Start the conversation with {activeConversation.username}.</p>}
+                  }) : conversationLoadFailure ? null : <p className="messages-placeholder">Start the conversation with {activeConversation.username}.</p>}
                 </div>
                 <form className="message-compose" onSubmit={handleSendDirectMessage}>
-                  <textarea value={directMessageDraft} onChange={(event) => setDirectMessageDraft(event.target.value)} placeholder="Write a message…" maxLength={2000} rows={1} required aria-label="Write a message" />
+                  <input type="text" value={directMessageDraft} onChange={(event) => handleMessageDraftChange(event.target.value)} placeholder="Write a message…" maxLength={2000} required aria-label="Write a message" />
                   <button
                     type="submit"
                     disabled={messageSending || !directMessageDraft.trim()}
@@ -2605,7 +3746,49 @@ function App() {
         </section>
       </div>}
 
-      {token && !profilePageOpen && !viewedProfile && (
+      {token && incomingCall && (
+        <div className="voice-call-backdrop" role="dialog" aria-modal="true" aria-label="Incoming voice call">
+          <section className="voice-call-dialog incoming-voice-call">
+            <span className="voice-call-pulse" aria-hidden="true">☎</span>
+            <span className="voice-call-kicker">INCOMING VOICE CALL</span>
+            <h2>{incomingCall.senderUsername}</h2>
+            <p>{callStarting ? "Connecting your microphone…" : "PowerMe member is calling you."}</p>
+            {callError && <p className="voice-call-error" role="alert">{callError}</p>}
+            <div className="voice-call-actions">
+              <button type="button" className="voice-decline-button" onClick={declineVoiceCall} disabled={callStarting}>Decline</button>
+              <button type="button" className="voice-accept-button" onClick={acceptVoiceCall} disabled={callStarting}>{callStarting ? <><span className="loading-spinner" aria-hidden="true" />Connecting…</> : "Answer"}</button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {token && activeCall && (
+        <div className="voice-call-dock" role="dialog" aria-label="Voice call controls">
+          <span className={`voice-call-dock-indicator is-${callPhase}`} />
+          <div>
+            <strong>{activeCall.username}</strong>
+            <small className="voice-call-state">
+              {callPhase === "connected" ? `Connected · ${formatVoiceCallDuration(callDurationSeconds)}`
+                : callPhase === "ringing" ? "Ringing…"
+                  : callPhase === "reconnecting" ? "Connection interrupted · reconnecting…"
+                    : callPhase === "failed" ? "Connection failed"
+                      : "Connecting voice…"}
+            </small>
+          </div>
+          <button type="button" className={callMuted ? "is-muted" : ""} onClick={() => {
+            const nextMuted = !callMuted;
+            callLocalStreamRef.current?.getAudioTracks().forEach((track) => { track.enabled = !nextMuted; });
+            setCallMuted(nextMuted);
+          }} aria-pressed={callMuted} aria-label={callMuted ? "Unmute microphone" : "Mute microphone"} title={callMuted ? "Unmute microphone" : "Mute microphone"}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8" />{callMuted && <path d="m4 4 16 16" />}</svg>
+          </button>
+          <button type="button" className="voice-hangup-button" onClick={() => void closeVoiceCall(true, "END")} aria-label="End voice call" title="End call">×</button>
+          {callError && <span className="voice-call-dock-error" role="alert">{callError}</span>}
+        </div>
+      )}
+      <audio ref={callRemoteAudioRef} autoPlay playsInline className="voice-call-audio" />
+
+      {token && !profilePageOpen && !competitionPageOpen && !viewedProfile && (
         <button
           type="button"
           className="bottom-create-post-button"
@@ -2660,17 +3843,14 @@ function App() {
                 className="hidden-file-input"
                 type="file"
                 accept="image/png,image/jpeg,image/webp,image/gif"
-                onChange={(event) => {
-                  const selected = event.target.files?.[0] || null;
-                  if (photoPreview) URL.revokeObjectURL(photoPreview);
-                  setPhoto(selected);
-                  setPhotoPreview(selected ? URL.createObjectURL(selected) : "");
-                }}
+                onChange={handleChoosePostPhoto}
               />
 
               {photoPreview ? (
                 <div className="modal-photo-preview">
-                  <img src={photoPreview} alt="Selected post preview" />
+                  <div className="media-preview-heading"><span>POST PREVIEW</span><strong>Review your photo before posting</strong></div>
+                  <img src={photoPreview} alt="Selected photo preview before posting" onLoad={() => setPhotoPreviewReady(true)} onError={() => { setPhotoPreviewReady(false); setError("This photo could not be previewed. Choose another image."); }} />
+                  <p className={`media-preview-status${photoPreviewReady ? " is-ready" : ""}`} role="status">{photoPreviewReady ? `Ready to post · ${photo?.name || "Selected photo"}` : <><span className="loading-spinner" aria-hidden="true" />Preparing photo preview…</>}</p>
                   <textarea
                     className="post-caption-input"
                     value={content}
@@ -2696,9 +3876,9 @@ function App() {
                 <button
                   type="submit"
                   className="primary-button"
-                  disabled={publishing || !photo}
+                  disabled={publishing || !photo || !photoPreviewReady}
                 >
-                  {publishing ? "Posting..." : "Post"}
+                  {publishing ? "Posting..." : "Post photo"}
                 </button>
               </div>
             </form>
@@ -2711,17 +3891,20 @@ function App() {
                   accept="video/mp4,.mp4"
                   onChange={(event) => {
                     const selected = event.target.files?.[0] || null;
+                    event.target.value = "";
                     if (videoPreview) URL.revokeObjectURL(videoPreview);
                     setVideoFile(selected);
                     setVideoDurationSeconds(null);
                     setVideoDimensions(null);
                     setVideoPreview(selected ? URL.createObjectURL(selected) : "");
+                    setPostVideoPreviewError("");
                     setError("");
                   }}
                 />
 
                 {videoPreview ? (
                   <div className="modal-video-preview">
+                    <div className="media-preview-heading"><span>VIDEO PREVIEW</span><strong>Review your video before posting</strong></div>
                     <video
                       src={videoPreview}
                       controls
@@ -2738,8 +3921,11 @@ function App() {
                       onError={() => {
                         setVideoDurationSeconds(null);
                         setVideoDimensions(null);
+                        setPostVideoPreviewError("This MP4 video could not be previewed. Choose another video.");
                       }}
                     />
+                    {postVideoPreviewError && <p className="media-preview-error" role="alert">{postVideoPreviewError}</p>}
+                    {videoFile && !postVideoPreviewError && <p className="media-preview-status is-ready" role="status">Previewing · {videoFile.name}</p>}
                     <p className={`video-duration-status ${videoDurationSeconds > MAX_POST_VIDEO_DURATION_SECONDS ? "is-too-long" : ""}`}>
                       {videoDurationSeconds === null
                         ? "Reading video duration..."
@@ -2780,13 +3966,133 @@ function App() {
                   <button
                     type="submit"
                     className="primary-button"
-                    disabled={publishing || !videoFile || !Number.isFinite(videoDurationSeconds) || videoDurationSeconds > MAX_POST_VIDEO_DURATION_SECONDS || !videoDimensions || !isSupportedPostVideoSize(videoDimensions.width, videoDimensions.height)}
+                    disabled={publishing || !videoFile || Boolean(postVideoPreviewError) || !Number.isFinite(videoDurationSeconds) || videoDurationSeconds > MAX_POST_VIDEO_DURATION_SECONDS || !videoDimensions || !isSupportedPostVideoSize(videoDimensions.width, videoDimensions.height)}
                   >
                     {publishing ? "Uploading..." : "Post video"}
                   </button>
                 </div>
               </form>
             )}
+          </section>
+        </div>
+      )}
+
+      {storyVideoDraft && (
+        <div className="story-video-backdrop" role="dialog" aria-modal="true" aria-labelledby="story-video-title">
+          <section className="story-video-modal">
+            <header className="story-video-header">
+              <div><span>VIBE VIDEO</span><h2 id="story-video-title">Preview your story</h2></div>
+              <button type="button" onClick={closeStoryVideo} disabled={storyUploading} aria-label="Close video preview">×</button>
+            </header>
+            <video
+              className="story-video-preview"
+              src={storyVideoDraft.url}
+              controls
+              playsInline
+              preload="metadata"
+              onLoadedMetadata={(event) => {
+                const video = event.currentTarget;
+                const duration = video.duration;
+                const dimensions = { width: video.videoWidth, height: video.videoHeight };
+                setStoryVideoDuration(duration);
+                setStoryVideoDimensions(dimensions);
+                if (!Number.isFinite(duration) || duration <= 0 || duration > 20) {
+                  setStoryVideoError("Vibe videos must be 20 seconds or shorter.");
+                } else if (dimensions.width !== 1080 || dimensions.height !== 1920) {
+                  setStoryVideoError("Vibe videos must be vertical 1080 × 1920.");
+                } else {
+                  setStoryVideoError("");
+                }
+              }}
+              onError={() => setStoryVideoError("This MP4 could not be previewed. Choose another video.")}
+            />
+            {!storyVideoError && (storyVideoDuration == null || !storyVideoDimensions)
+              ? <p className="story-video-preview-note loading-state" role="status"><span className="loading-spinner" aria-hidden="true" />Preparing video preview…</p>
+              : !storyVideoError && <p className="story-video-preview-note" role="status">Preview ready · play the clip and check the audio before sharing.</p>}
+            <p className="story-video-requirements">MP4 · H.264 video · AAC audio at 44.1 kHz · 1080 × 1920 · 30 fps minimum · 20 seconds max</p>
+            {storyVideoDimensions && storyVideoDuration != null && <p className="story-video-metadata">{storyVideoDimensions.width} × {storyVideoDimensions.height} · {storyVideoDuration.toFixed(1)} sec</p>}
+            {storyVideoError && <p className="story-video-error" role="alert">{storyVideoError}</p>}
+            <div className="story-video-actions">
+              <button type="button" onClick={closeStoryVideo} disabled={storyUploading}>Cancel</button>
+              <button type="button" className="primary-button" onClick={handleCreateStoryVideo} disabled={storyUploading || storyVideoDuration == null || storyVideoDuration > 20 || storyVideoDimensions?.width !== 1080 || storyVideoDimensions?.height !== 1920}>
+                {storyUploading ? "Uploading…" : "Share Vibe"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {storyCrop && (
+        <div
+          className="story-crop-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="story-crop-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !storyUploading) closeStoryCrop();
+          }}
+        >
+          <section className="story-crop-modal">
+            <header className="story-crop-header">
+              <div>
+                <h2 id="story-crop-title">Adjust your Vibe</h2>
+                <p>Preview and frame your Vibe before sharing.</p>
+              </div>
+              <button type="button" className="story-crop-close" onClick={closeStoryCrop} disabled={storyUploading} aria-label="Close crop editor">×</button>
+            </header>
+            <div
+              className="story-crop-preview"
+              ref={storyCropViewportRef}
+              onPointerDown={handleStoryCropPointerDown}
+              onPointerMove={handleStoryCropPointerMove}
+              onPointerUp={() => { storyCropDragRef.current = null; }}
+              onPointerCancel={() => { storyCropDragRef.current = null; }}
+              aria-label="9 by 16 story crop preview"
+            >
+              <img
+                src={storyCrop.url}
+                alt="Adjustable Vibe crop preview"
+                draggable="false"
+                onLoad={(event) => setStoryCrop((current) => current ? {
+                  ...current,
+                  width: event.currentTarget.naturalWidth,
+                  height: event.currentTarget.naturalHeight,
+                } : current)}
+                onError={() => setError("This image could not be opened. Choose another image.")}
+                style={{
+                  left: `calc(50% + ${storyCropOffset.x}px)`,
+                  top: `calc(50% + ${storyCropOffset.y}px)`,
+                  transform: `translate(-50%, -50%) scale(${storyCropZoom})`,
+                }}
+              />
+              <span className="story-crop-ratio">9:16</span>
+            </div>
+            <label className="story-crop-zoom">
+              <span>Zoom</span>
+              <input
+                type="range"
+                min="1"
+                max="3"
+                step="0.01"
+                value={storyCropZoom}
+                disabled={!storyCrop.width || storyUploading}
+                onChange={(event) => {
+                  const nextZoom = Number(event.target.value);
+                  setStoryCropZoom(nextZoom);
+                  setStoryCropOffset((current) => getClampedStoryCropOffset(current.x, current.y, nextZoom));
+                }}
+                aria-label="Zoom Vibe crop"
+              />
+              <span>{storyCropZoom.toFixed(1)}×</span>
+            </label>
+            <p className="story-crop-hint">This live preview shows the 9:16 crop that will be shared at 1080 × 1920. Drag or zoom to adjust it first.</p>
+            {error && <p className="story-crop-error" role="alert">{error}</p>}
+            <div className="story-crop-actions">
+              <button type="button" className="story-crop-cancel" onClick={closeStoryCrop} disabled={storyUploading}>Cancel</button>
+              <button type="button" className="primary-button" onClick={handleCreateStory} disabled={!storyCrop.width || storyUploading}>
+                {storyUploading ? "Uploading…" : "Share Vibe"}
+              </button>
+            </div>
           </section>
         </div>
       )}
@@ -2868,7 +4174,11 @@ function App() {
                 </button>
               </div>
             </div>
-            <img src={`http://localhost:8080${storyViewer.imageUrl}`} alt={`Vibe by ${storyViewer.username}`} />
+            {storyViewer.videoUrl ? (
+              <video src={`http://localhost:8080${storyViewer.videoUrl}`} controls autoPlay playsInline />
+            ) : (
+              <img src={`http://localhost:8080${storyViewer.imageUrl}`} alt={`Vibe by ${storyViewer.username}`} />
+            )}
             <div className="story-viewer-controls">
               <button
                 type="button"
@@ -2889,8 +4199,21 @@ function App() {
                 aria-label="Next Vibe"
               >›</button>
             </div>
-            {isStoryOwned(storyViewer) && (
-              <div className="story-viewer-footer">
+            <div className="story-viewer-footer">
+              <button
+                type="button"
+                className={`story-like-button ${storyViewer.liked ? "is-liked" : ""}`}
+                onClick={() => handleToggleStoryLike(storyViewer)}
+                disabled={likingStories.includes(storyViewer.id)}
+                aria-pressed={Boolean(storyViewer.liked)}
+                aria-label={storyViewer.liked ? `Unlike Vibe by ${storyViewer.username}` : `Like Vibe by ${storyViewer.username}`}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z" />
+                </svg>
+                <span>{Number(storyViewer.likeCount || 0)}</span>
+              </button>
+              {isStoryOwned(storyViewer) && (
                 <button
                   type="button"
                   className="story-viewers-trigger"
@@ -2906,8 +4229,8 @@ function App() {
                     {Number(storyViewer.viewCount || 0) === 1 ? "view" : "views"}
                   </span>
                 </button>
-              </div>
-            )}
+              )}
+            </div>
             {storyViewersOpen && (
               <div
                 className="story-viewers-backdrop"
@@ -2985,9 +4308,11 @@ function App() {
             <div className="comment-dialog-header"><strong>Comments</strong><button type="button" onClick={() => setCommentPost(null)} aria-label="Close comments">×</button></div>
             <div className="comment-dialog-post"><strong>{commentPost.username}</strong>{commentPost.content && <p>{commentPost.content}</p>}</div>
             <div className="comment-dialog-list">
-              {(commentsByPost[commentPost.id] || []).length ? (commentsByPost[commentPost.id] || []).map((comment) => (
+              {commentPagesByPost[commentPost.id]?.hasMore && !commentPagesByPost[commentPost.id]?.error && <button type="button" className="pagination-control comment-pagination" onClick={() => loadOlderComments(commentPost.id)} disabled={commentPagesByPost[commentPost.id]?.loading}>{commentPagesByPost[commentPost.id]?.loading && <span className="loading-spinner" aria-hidden="true" />}{commentPagesByPost[commentPost.id]?.loading ? "Loading older comments…" : "Load older comments"}</button>}
+              {commentPagesByPost[commentPost.id]?.loading && !(commentsByPost[commentPost.id] || []).length ? <p className="no-comments loading-state" role="status"><span className="loading-spinner" aria-hidden="true" />Loading comments…</p> : (commentsByPost[commentPost.id] || []).length ? (commentsByPost[commentPost.id] || []).map((comment) => (
                 <div className="comment-item" key={comment.id}><strong>{comment.username}</strong><span>{comment.createdAt ? new Date(comment.createdAt).toLocaleString() : ""}</span><p>{comment.content}</p></div>
-              )) : <p className="no-comments">No comments yet</p>}
+              )) : commentPagesByPost[commentPost.id]?.error ? <div className="inline-error comment-load-error" role="alert"><span>{commentPagesByPost[commentPost.id].error}</span><button type="button" onClick={() => openPostComments(commentPost)}>Retry</button></div> : <p className="no-comments">No comments yet</p>}
+              {(commentsByPost[commentPost.id] || []).length > 0 && commentPagesByPost[commentPost.id]?.error && <div className="inline-error comment-load-error" role="alert"><span>{commentPagesByPost[commentPost.id].error}</span><button type="button" onClick={() => loadOlderComments(commentPost.id)}>Retry</button></div>}
             </div>
             {token && <form className="comment-form" onSubmit={(event) => handleAddComment(event, commentPost.id)}>
               <input autoFocus type="text" value={commentDrafts[commentPost.id] || ""}
@@ -3127,7 +4452,7 @@ function App() {
                 <button
                   type="button"
                   className="comment-action-button"
-                  onClick={() => setCommentPost(selectedProfilePost)}
+                  onClick={() => openPostComments(selectedProfilePost)}
                   aria-label={`Comment on post by ${selectedProfilePost.username}`}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -3135,7 +4460,7 @@ function App() {
                   </svg>
                 </button>
                 <span className="action-count">
-                  {(commentsByPost[selectedProfilePost.id] || []).length}
+                  {Number(selectedProfilePost.commentCount || 0)}
                 </span>
               </div>
             </section>

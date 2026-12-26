@@ -11,4 +11,5 @@ public interface PostFeedProjection {
     Boolean getHasImage();
     Boolean getHasVideo();
     Boolean getHasProfilePhoto();
+    Long getCommentCount();
 }

@@ -1,13 +1,17 @@
 package com.powerme.powermebackend.service;
 
 import com.powerme.powermebackend.dto.StoryResponse;
+import com.powerme.powermebackend.dto.StoryLikeResponse;
 import com.powerme.powermebackend.dto.StoryViewerResponse;
 import com.powerme.powermebackend.entity.Story;
+import com.powerme.powermebackend.entity.StoryLike;
 import com.powerme.powermebackend.entity.StoryView;
 import com.powerme.powermebackend.entity.User;
 import com.powerme.powermebackend.repository.StoryRepository;
+import com.powerme.powermebackend.repository.StoryLikeRepository;
 import com.powerme.powermebackend.repository.StoryViewRepository;
 import com.powerme.powermebackend.repository.UserRepository;
+import com.powerme.powermebackend.util.StoryImageNormalizer;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -22,15 +26,18 @@ import java.util.List;
 public class StoryService {
 
     private final StoryRepository storyRepository;
+    private final StoryLikeRepository storyLikeRepository;
     private final StoryViewRepository storyViewRepository;
     private final UserRepository userRepository;
 
     public StoryService(
             StoryRepository storyRepository,
+            StoryLikeRepository storyLikeRepository,
             StoryViewRepository storyViewRepository,
             UserRepository userRepository
     ) {
         this.storyRepository = storyRepository;
+        this.storyLikeRepository = storyLikeRepository;
         this.storyViewRepository = storyViewRepository;
         this.userRepository = userRepository;
     }
@@ -41,7 +48,7 @@ public class StoryService {
                 ? userRepository.findByEmail(email).orElse(null)
                 : null;
 
-        return storyRepository.findAllByExpiresAtAfterAndImageDataIsNotNullOrderByCreatedAtDesc(LocalDateTime.now())
+        return storyRepository.findActiveStories(LocalDateTime.now())
                 .stream()
                 .map(story -> toResponse(story, currentUser))
                 .toList();
@@ -56,23 +63,34 @@ public class StoryService {
         }
 
         storyViewRepository.deleteAllByStoryIds(expiredStoryIds);
+        storyLikeRepository.deleteAllByStoryIds(expiredStoryIds);
         storyRepository.deleteAllByIdInBatch(expiredStoryIds);
     }
 
     @Transactional
-    public StoryResponse createStory(byte[] imageData, String contentType, String email) {
+    public StoryResponse createStoryImage(byte[] imageData, String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
 
         LocalDateTime now = LocalDateTime.now();
-        Story story = storyRepository.save(new Story(user, now, now.plusHours(24), imageData, contentType));
+        byte[] normalizedImage = StoryImageNormalizer.centerCropToJpeg(imageData);
+        Story story = storyRepository.save(new Story(user, now, now.plusHours(24), normalizedImage, "image/jpeg"));
+        return toResponse(story, user);
+    }
+
+    @Transactional
+    public StoryResponse createStoryVideo(byte[] videoData, String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        LocalDateTime now = LocalDateTime.now();
+        Story story = storyRepository.save(new Story(user, now, now.plusHours(24), null, null, videoData, "video/mp4"));
         return toResponse(story, user);
     }
 
     @Transactional(readOnly = true)
     public Story getActiveStoryOrThrow(Long storyId) {
         return storyRepository.findById(storyId)
-                .filter(item -> item.getExpiresAt().isAfter(LocalDateTime.now()) && item.getImageData() != null)
+                .filter(item -> item.getExpiresAt().isAfter(LocalDateTime.now()) && item.hasMedia())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vibe not found."));
     }
 
@@ -94,6 +112,28 @@ public class StoryService {
         } catch (DataIntegrityViolationException ignored) {
             // Concurrent view request for the same story/user already persisted.
         }
+    }
+
+    @Transactional
+    public StoryLikeResponse likeStory(Long storyId, String email) {
+        Story story = getActiveStoryOrThrow(storyId);
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+
+        if (!storyLikeRepository.existsByStoryIdAndUserId(storyId, user.getId())) {
+            storyLikeRepository.save(new StoryLike(story, user, LocalDateTime.now()));
+        }
+        return new StoryLikeResponse(storyId, true, storyLikeRepository.countByStoryId(storyId));
+    }
+
+    @Transactional
+    public StoryLikeResponse unlikeStory(Long storyId, String email) {
+        getActiveStoryOrThrow(storyId);
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+
+        storyLikeRepository.deleteByStoryIdAndUserId(storyId, user.getId());
+        return new StoryLikeResponse(storyId, false, storyLikeRepository.countByStoryId(storyId));
     }
 
     @Transactional(readOnly = true)
@@ -134,6 +174,7 @@ public class StoryService {
         }
 
         storyViewRepository.deleteByStoryId(storyId);
+        storyLikeRepository.deleteByStoryId(storyId);
         storyRepository.delete(story);
     }
 
@@ -144,17 +185,23 @@ public class StoryService {
         boolean viewed = currentUser != null
                 && !owned
                 && storyViewRepository.existsByStoryIdAndViewerId(story.getId(), currentUser.getId());
+        long likeCount = storyLikeRepository.countByStoryId(story.getId());
+        boolean liked = currentUser != null
+                && storyLikeRepository.existsByStoryIdAndUserId(story.getId(), currentUser.getId());
 
         return new StoryResponse(
                 story.getId(),
                 author.getUsername(),
                 story.getCreatedAt(),
                 story.getExpiresAt(),
-                "/api/stories/" + story.getId() + "/image",
+                story.getImageData() == null ? null : "/api/stories/" + story.getId() + "/image",
+                story.getVideoData() == null ? null : "/api/stories/" + story.getId() + "/video",
                 profilePhotoUrl(author),
                 owned,
                 viewCount,
-                viewed
+                viewed,
+                likeCount,
+                liked
         );
     }
 

@@ -6,6 +6,7 @@ import com.powerme.powermebackend.dto.RegisterRequest;
 import com.powerme.powermebackend.dto.RegisterResponse;
 import com.powerme.powermebackend.dto.RegistrationOtpResponse;
 import com.powerme.powermebackend.dto.ProfileResponse;
+import com.powerme.powermebackend.dto.PowerliftingStatsResponse;
 import com.powerme.powermebackend.dto.ForgotPasswordRequest;
 import com.powerme.powermebackend.dto.ResetPasswordRequest;
 import com.powerme.powermebackend.dto.VerifyRegistrationRequest;
@@ -13,6 +14,7 @@ import com.powerme.powermebackend.entity.User;
 import com.powerme.powermebackend.exception.InvalidCredentialsException;
 import com.powerme.powermebackend.exception.ResourceAlreadyExistsException;
 import com.powerme.powermebackend.repository.PostRepository;
+import com.powerme.powermebackend.repository.PowerliftingProfileRepository;
 import com.powerme.powermebackend.repository.UserFollowRepository;
 import com.powerme.powermebackend.repository.UserRepository;
 import com.powerme.powermebackend.security.JwtService;
@@ -48,6 +50,7 @@ public class UserService {
     private final OtpDeliveryService otpDeliveryService;
     private final PostRepository postRepository;
     private final UserFollowRepository userFollowRepository;
+    private final PowerliftingProfileRepository powerliftingProfileRepository;
 
     private final ConcurrentHashMap<String, PendingRegistration> pendingRegistrations = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ResetOtp> pendingPasswordResets = new ConcurrentHashMap<>();
@@ -59,7 +62,8 @@ public class UserService {
                        JwtService jwtService,
                        OtpDeliveryService otpDeliveryService,
                        PostRepository postRepository,
-                       UserFollowRepository userFollowRepository) {
+                       UserFollowRepository userFollowRepository,
+                       PowerliftingProfileRepository powerliftingProfileRepository) {
 
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
@@ -67,6 +71,7 @@ public class UserService {
         this.otpDeliveryService = otpDeliveryService;
         this.postRepository = postRepository;
         this.userFollowRepository = userFollowRepository;
+        this.powerliftingProfileRepository = powerliftingProfileRepository;
     }
 
     // ========================= REGISTER =========================
@@ -316,6 +321,15 @@ public class UserService {
                 .postCount(postRepository.countByUserId(user.getId()))
                 .followersCount(userFollowRepository.countByFollowedId(user.getId()))
                 .followingCount(userFollowRepository.countByFollowerId(user.getId()))
+                .powerliftingStats(powerliftingProfileRepository.findByUserId(user.getId())
+                        .map(profile -> new PowerliftingStatsResponse(
+                                profile.getBodyWeightKg(),
+                                profile.getSquatPrKg(),
+                                profile.getBenchPrKg(),
+                                profile.getDeadliftPrKg(),
+                                profile.getUpdatedAt(),
+                                profile.getCoachingPlan()))
+                        .orElse(null))
                 .build();
     }
 
