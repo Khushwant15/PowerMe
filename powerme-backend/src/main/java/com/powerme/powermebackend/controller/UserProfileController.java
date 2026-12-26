@@ -12,6 +12,7 @@ import com.powerme.powermebackend.repository.UserFollowRepository;
 import com.powerme.powermebackend.repository.UserRepository;
 import com.powerme.powermebackend.service.NotificationService;
 import com.powerme.powermebackend.service.UserService;
+import com.powerme.powermebackend.util.ImageUploadValidator;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -62,9 +63,10 @@ public class UserProfileController {
         User viewer = authentication == null ? null : userRepository.findByEmail(authentication.getName()).orElse(null);
         boolean following = viewer != null && followRepository.existsByFollowerIdAndFollowedId(viewer.getId(), user.getId());
         PowerliftingStatsResponse powerliftingStats = powerliftingProfileRepository.findByUserId(user.getId())
+                .filter(profile -> profile.isStatsPublic() || (viewer != null && viewer.getId().equals(user.getId())))
                 .map(profile -> new PowerliftingStatsResponse(
                         profile.getBodyWeightKg(), profile.getSquatPrKg(), profile.getBenchPrKg(),
-                        profile.getDeadliftPrKg(), profile.getUpdatedAt(), profile.getCoachingPlan()))
+                        profile.getDeadliftPrKg(), profile.getUpdatedAt(), profile.getCoachingPlan(), profile.isStatsPublic()))
                 .orElse(null);
         return ResponseEntity.ok(new PublicProfileResponse(user.getId(), user.getUsername(), user.getFullName(), user.getBio(),
                 user.getProfilePhoto() == null ? null : "/api/users/" + user.getId() + "/profile-photo",
@@ -127,13 +129,11 @@ public class UserProfileController {
         byte[] photoData = null;
         String photoType = null;
         if (profilePhoto != null && !profilePhoto.isEmpty()) {
-            if (profilePhoto.getSize() > 5 * 1024 * 1024
-                    || profilePhoto.getContentType() == null
-                    || !profilePhoto.getContentType().startsWith("image/")) {
+            if (profilePhoto.getSize() > 5 * 1024 * 1024) {
                 return ResponseEntity.badRequest().build();
             }
             photoData = profilePhoto.getBytes();
-            photoType = profilePhoto.getContentType();
+            photoType = ImageUploadValidator.validateAndGetMediaType(photoData, profilePhoto.getContentType());
         }
 
         ProfileResponse response = userService.updateProfile(

@@ -23,10 +23,10 @@ public class JwtService {
         return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
-    public String generateToken(String email) {
-
+    public String generateToken(String email, long tokenVersion) {
         return Jwts.builder()
                 .subject(email)
+                .claim("tokenVersion", tokenVersion)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(getSigningKey())
@@ -34,17 +34,22 @@ public class JwtService {
     }
 
     public String extractEmail(String token) {
+        return parseClaims(token).getSubject();
+    }
 
-        Claims claims = Jwts.parser()
+    public boolean isTokenValid(String token, String email, long currentTokenVersion) {
+        Claims claims = parseClaims(token);
+        Object versionClaim = claims.get("tokenVersion");
+        return email.equals(claims.getSubject())
+                && versionClaim instanceof Number tokenVersion
+                && tokenVersion.longValue() == currentTokenVersion;
+    }
+
+    private Claims parseClaims(String token) {
+        return Jwts.parser()
                 .verifyWith(getSigningKey())
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-
-        return claims.getSubject();
-    }
-
-    public boolean isTokenValid(String token, String email) {
-        return extractEmail(token).equals(email);
     }
 }

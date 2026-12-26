@@ -2348,6 +2348,11 @@ cursor: pointer;
 .powerlifting-form label, .powerlifting-days-field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: #e4e4e7; }
 .powerlifting-form input, .powerlifting-form select, .powerlifting-form textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #3a3b3e; border-radius: 10px; background: #121315; color: #f4f4f5; font-size: 14px; font-family: inherit; }
 .powerlifting-form input:focus, .powerlifting-form select:focus, .powerlifting-form textarea:focus { outline: none; border-color: #c8f347; }
+.powerlifting-form .powerlifting-visibility-control { display: flex; align-items: flex-start; gap: 11px; padding: 13px; border: 1px solid #343539; border-radius: 12px; background: #121315; cursor: pointer; }
+.powerlifting-form .powerlifting-visibility-control input { flex: 0 0 18px; width: 18px; height: 18px; margin: 2px 0 0; padding: 0; accent-color: #c8f347; }
+.powerlifting-visibility-control span { display: grid; gap: 4px; }
+.powerlifting-visibility-control strong { color: #f4f4f5; font-size: 13px; }
+.powerlifting-visibility-control small { color: #a1a1aa; font-size: 12px; font-weight: 400; line-height: 1.45; }
 .powerlifting-form textarea { resize: vertical; }
 .powerlifting-number-field { display: grid; min-width: 0; gap: 6px; }
 .powerlifting-number-control { position: relative; min-width: 0; }

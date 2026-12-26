@@ -12,5 +12,6 @@ public record PowerliftingProfileResponse(
         String experience,
         Integer gymDaysPerWeek,
         LocalDateTime updatedAt,
-        String coachingPlan
+        String coachingPlan,
+        boolean statsPublic
 ) {}

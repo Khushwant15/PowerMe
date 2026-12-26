@@ -132,6 +132,7 @@ function App() {
   const [resetEmail, setResetEmail] = useState("");
   const [resetOtp, setResetOtp] = useState("");
   const [resetOtpExpiresSeconds, setResetOtpExpiresSeconds] = useState(0);
+  const [resetOtpResendSeconds, setResetOtpResendSeconds] = useState(0);
   const [resetNewPassword, setResetNewPassword] = useState("");
   const [authInputsUnlocked, setAuthInputsUnlocked] = useState(false);
   const [authFormKey, setAuthFormKey] = useState(() => Math.random().toString(36).slice(2));
@@ -245,6 +246,7 @@ function App() {
   const [plSquatPr, setPlSquatPr] = useState("");
   const [plBenchPr, setPlBenchPr] = useState("");
   const [plDeadliftPr, setPlDeadliftPr] = useState("");
+  const [plStatsPublic, setPlStatsPublic] = useState(false);
   const [plCurrentInjury, setPlCurrentInjury] = useState("");
   const [plPastInjury, setPlPastInjury] = useState("");
   const [plExperience, setPlExperience] = useState(POWERLIFTING_EXPERIENCE_OPTIONS[0]);
@@ -380,6 +382,7 @@ function App() {
     setResetEmail("");
     setResetOtp("");
     setResetOtpExpiresSeconds(0);
+    setResetOtpResendSeconds(0);
     setResetNewPassword("");
   }, []);
 
@@ -451,6 +454,7 @@ function App() {
     if (!resetMode || resetStep !== "otp") return undefined;
     const timer = window.setInterval(() => {
       setResetOtpExpiresSeconds((remaining) => Math.max(0, remaining - 1));
+      setResetOtpResendSeconds((remaining) => Math.max(0, remaining - 1));
     }, 1000);
     return () => window.clearInterval(timer);
   }, [resetMode, resetStep]);
@@ -1690,6 +1694,7 @@ function App() {
     setPlSquatPr(data?.squatPrKg != null ? String(data.squatPrKg) : "");
     setPlBenchPr(data?.benchPrKg != null ? String(data.benchPrKg) : "");
     setPlDeadliftPr(data?.deadliftPrKg != null ? String(data.deadliftPrKg) : "");
+    setPlStatsPublic(data?.statsPublic === true);
     setPlCurrentInjury(data?.currentInjury && data.currentInjury !== "None" ? data.currentInjury : "");
     setPlPastInjury(data?.pastInjury && data.pastInjury !== "None" ? data.pastInjury : "");
     setPlExperience(data?.experience || POWERLIFTING_EXPERIENCE_OPTIONS[0]);
@@ -1728,6 +1733,7 @@ function App() {
           deadliftPrKg: data.deadliftPrKg,
           updatedAt: data.updatedAt,
           coachingPlan: data.coachingPlan || "FREE",
+          statsPublic: data.statsPublic === true,
         },
       } : current);
     });
@@ -1886,6 +1892,7 @@ function App() {
           pastInjury: plPastInjury.trim() || "None",
           experience: plExperience,
           gymDaysPerWeek,
+          statsPublic: plStatsPublic,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -1904,6 +1911,7 @@ function App() {
           deadliftPrKg: data.deadliftPrKg ?? deadliftPrKg,
           updatedAt: data.updatedAt,
           coachingPlan: data.coachingPlan || current.powerliftingStats?.coachingPlan || "FREE",
+          statsPublic: data.statsPublic === true,
         },
       } : current);
       setSelectedCourses((current) => {
@@ -1943,6 +1951,7 @@ function App() {
           deadliftPrKg: data.deadliftPrKg,
           updatedAt: data.updatedAt,
           coachingPlan: data.coachingPlan || "FREE",
+          statsPublic: data.statsPublic === true,
         },
       } : current);
       setCoachingChoiceOpen(false);
@@ -2276,6 +2285,33 @@ function App() {
     }
   }
 
+  async function requestPasswordResetCode() {
+    const response = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: resetEmail }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 429) {
+        const retrySeconds = Number(data.detail?.match(/\d+/)?.[0]);
+        setResetOtpResendSeconds(retrySeconds || 30);
+      }
+      throw new Error(data.detail || data.message || data.error || "Could not request a reset code.");
+    }
+    return data;
+  }
+
+  function applyPasswordResetRequestResponse(data, clearCode = false) {
+    setResetStep("otp");
+    setResetOtpExpiresSeconds(Number(data.expiresInSeconds) || 600);
+    setResetOtpResendSeconds(Number(data.resendAfterSeconds) || 30);
+    if (clearCode) setResetOtp("");
+    setOtpDeliveryId("");
+    setOtpDeliveryStatus("UNKNOWN");
+    setOtpDeliveryMessage(data.message || "If an account exists for that email, a reset code will be sent.");
+  }
+
   async function handleForgotPassword(event) {
     event.preventDefault();
     setError("");
@@ -2286,17 +2322,23 @@ function App() {
     setLoginLoading(true);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: resetEmail }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.detail || data.message || data.error || "Could not send reset OTP.");
+      const data = await requestPasswordResetCode();
+      applyPasswordResetRequestResponse(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoginLoading(false);
+    }
+  }
 
-      setResetStep("otp");
-      setResetOtpExpiresSeconds(300);
-      applyOtpDeliveryResponse(data);
+  async function handleResendPasswordReset() {
+    if (resetOtpResendSeconds > 0 || loginLoading) return;
+    setError("");
+    setMessage("");
+    setLoginLoading(true);
+    try {
+      const data = await requestPasswordResetCode();
+      applyPasswordResetRequestResponse(data, true);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -2474,6 +2516,7 @@ function App() {
 
   async function handleUpdateProfile(event) {
     event.preventDefault();
+    const passwordChanged = Boolean(newPassword.trim());
     setError("");
     setMessage("");
     setProfileLoading(true);
@@ -2495,6 +2538,12 @@ function App() {
 
       if (!response.ok) {
         throw new Error(data.message || data.error || "Could not update profile.");
+      }
+
+      if (passwordChanged) {
+        handleLogout();
+        setMessage("Password updated. Please log in again.");
+        return;
       }
 
       setProfile(data);
@@ -3595,7 +3644,7 @@ function App() {
                     <>
                       <div className="section-heading">
                         <h2>Reset password</h2>
-                        <p>Enter your registered email to receive an OTP.</p>
+                        <p>Enter your email. If an account exists, we’ll send a reset code.</p>
                       </div>
                       <form key={`reset-email-${authFormKey}`} className="login-form" autoComplete="off" onSubmit={handleForgotPassword}>
                         <label>
@@ -3612,13 +3661,18 @@ function App() {
                     <>
                       <div className="section-heading">
                         <h2>Enter reset OTP</h2>
-                        <p>Check {resetEmail} for the 6-digit code.</p>
+                        <p>If an account exists for this email, a reset code will be sent.</p>
                       </div>
                       <form key={`reset-otp-${authFormKey}`} className="login-form" autoComplete="off" onSubmit={handleResetPassword}>
-                        <label>
-                          OTP
-                          <input type="text" name={`reset_otp_${authFormKey}`} value={resetOtp} onChange={(event) => setResetOtp(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="6-digit OTP" maxLength={6} pattern="[0-9]{6}" autoComplete="off" required />
-                        </label>
+                        <div className="otp-entry-group">
+                          <label htmlFor="reset-password-otp">OTP</label>
+                          <div className="otp-input-shell">
+                            <input id="reset-password-otp" className="otp-code-input" type="text" name={`reset_otp_${authFormKey}`} value={resetOtp} onChange={(event) => setResetOtp(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="6-digit OTP" maxLength={6} pattern="[0-9]{6}" autoComplete="off" required />
+                            <button type="button" className="otp-inline-resend" onClick={handleResendPasswordReset} disabled={loginLoading || resetOtpResendSeconds > 0}>
+                              {loginLoading ? "Sending..." : resetOtpResendSeconds > 0 ? `Resend in ${resetOtpResendSeconds}s` : "Resend code"}
+                            </button>
+                          </div>
+                        </div>
                         <div className="registration-otp-status"><span>{resetOtpExpiresSeconds > 0 ? `Code expires in ${Math.floor(resetOtpExpiresSeconds / 60)}:${String(resetOtpExpiresSeconds % 60).padStart(2, "0")}` : "Code expired. Request a new one."}</span></div>
                         {otpDeliveryMessage && <p className={`otp-delivery-status is-${(otpDeliveryStatus || "sending").toLowerCase()}`} role="status">{otpDeliveryStatus === "SENDING" && <span className="loading-spinner" aria-hidden="true" />}{otpDeliveryMessage}</p>}
                         <label>
@@ -3628,7 +3682,7 @@ function App() {
                         <button className="primary-button" type="submit" disabled={loginLoading || resetOtpExpiresSeconds <= 0}>
                           {loginLoading ? "Resetting..." : "Reset password"}
                         </button>
-                        <button type="button" className="text-button" onClick={() => { setResetEmail(""); setResetOtp(""); setResetOtpExpiresSeconds(0); setResetNewPassword(""); setResetStep("email"); setOtpDeliveryId(""); setOtpDeliveryStatus(""); setOtpDeliveryMessage(""); setError(""); setMessage(""); }}>Use another email</button>
+                        <button type="button" className="text-button" onClick={() => { setResetEmail(""); setResetOtp(""); setResetOtpExpiresSeconds(0); setResetOtpResendSeconds(0); setResetNewPassword(""); setResetStep("email"); setOtpDeliveryId(""); setOtpDeliveryStatus(""); setOtpDeliveryMessage(""); setError(""); setMessage(""); }}>Use another email</button>
                       </form>
                     </>
                   )
@@ -3948,6 +4002,18 @@ function App() {
                 {renderPowerliftingNumberField({ id: "pl-bench-pr", label: "Bench PR (kg)", value: plBenchPr, setValue: setPlBenchPr, min: 0, max: 500, step: 0.5 })}
                 {renderPowerliftingNumberField({ id: "pl-deadlift-pr", label: "Deadlift PR (kg)", value: plDeadliftPr, setValue: setPlDeadliftPr, min: 0, max: 600, step: 0.5 })}
               </div>
+
+              <label className="powerlifting-visibility-control">
+                <input
+                  type="checkbox"
+                  checked={plStatsPublic}
+                  onChange={(event) => setPlStatsPublic(event.target.checked)}
+                />
+                <span>
+                  <strong>Show body weight and lift numbers on my public profile</strong>
+                  <small>When off, only you can see these numbers. Private stats are also excluded from the PowerMe leaderboard.</small>
+                </span>
+              </label>
 
               <label>
                 Experience in powerlifting or gym

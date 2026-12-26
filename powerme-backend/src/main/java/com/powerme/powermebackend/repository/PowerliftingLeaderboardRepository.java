@@ -11,14 +11,19 @@ public interface PowerliftingLeaderboardRepository extends JpaRepository<Workout
 
     @Query(value = """
             WITH best_candidates AS (
-                SELECT user_id, lift, estimated_one_rep_max_kg AS best_kg
-                FROM workout_logs
+                SELECT wl.user_id, wl.lift, wl.estimated_one_rep_max_kg AS best_kg
+                FROM workout_logs wl
+                JOIN powerlifting_profiles public_profile
+                  ON public_profile.user_id = wl.user_id AND public_profile.stats_public = TRUE
                 UNION ALL
-                SELECT user_id, 'SQUAT', squat_pr_kg FROM powerlifting_profiles WHERE squat_pr_kg > 0
+                SELECT user_id, 'SQUAT', squat_pr_kg FROM powerlifting_profiles
+                WHERE stats_public = TRUE AND squat_pr_kg > 0
                 UNION ALL
-                SELECT user_id, 'BENCH', bench_pr_kg FROM powerlifting_profiles WHERE bench_pr_kg > 0
+                SELECT user_id, 'BENCH', bench_pr_kg FROM powerlifting_profiles
+                WHERE stats_public = TRUE AND bench_pr_kg > 0
                 UNION ALL
-                SELECT user_id, 'DEADLIFT', deadlift_pr_kg FROM powerlifting_profiles WHERE deadlift_pr_kg > 0
+                SELECT user_id, 'DEADLIFT', deadlift_pr_kg FROM powerlifting_profiles
+                WHERE stats_public = TRUE AND deadlift_pr_kg > 0
             ), lift_bests AS (
                 SELECT user_id, lift, MAX(best_kg) AS best_kg
                 FROM best_candidates
@@ -33,6 +38,8 @@ public interface PowerliftingLeaderboardRepository extends JpaRepository<Workout
                        COALESCE(MAX(lb.best_kg) FILTER (WHERE lb.lift = 'DEADLIFT'), 0) AS deadlift_pr_kg,
                        COALESCE(SUM(lb.best_kg), 0) AS total_kg
                 FROM users u
+                JOIN powerlifting_profiles public_profile
+                  ON public_profile.user_id = u.id AND public_profile.stats_public = TRUE
                 LEFT JOIN lift_bests lb ON lb.user_id = u.id
                 WHERE (:countryIso = '' OR UPPER(COALESCE(u.country_iso, '')) = UPPER(:countryIso))
                 GROUP BY u.id, u.username, u.full_name, u.country_iso

@@ -10,6 +10,7 @@ import com.powerme.powermebackend.dto.ResendRegistrationOtpRequest;
 import com.powerme.powermebackend.dto.ForgotPasswordRequest;
 import com.powerme.powermebackend.dto.ResetPasswordRequest;
 import com.powerme.powermebackend.dto.OtpDeliveryResponse;
+import com.powerme.powermebackend.dto.PasswordResetOtpResponse;
 import com.powerme.powermebackend.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -57,7 +58,8 @@ public class UserController {
     }
 
     @PostMapping("/forgot-password")
-    public ResponseEntity<OtpDeliveryResponse> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+    public ResponseEntity<PasswordResetOtpResponse> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request) {
         return ResponseEntity.ok(userService.requestPasswordReset(request));
     }
 

@@ -54,6 +54,9 @@ public class CourseService {
         profile.setPastInjury(normalizeOptionalNote(request.pastInjury()));
         profile.setExperience(request.experience().trim());
         profile.setGymDaysPerWeek(request.gymDaysPerWeek());
+        if (request.statsPublic() != null) {
+            profile.setStatsPublic(request.statsPublic());
+        }
         if (profile.getCoachingPlan() == null || profile.getCoachingPlan().isBlank()) {
             profile.setCoachingPlan("FREE");
         }
@@ -96,7 +99,8 @@ public class CourseService {
                 profile.getExperience(),
                 profile.getGymDaysPerWeek(),
                 profile.getUpdatedAt(),
-                profile.getCoachingPlan() == null ? "FREE" : profile.getCoachingPlan()
+                profile.getCoachingPlan() == null ? "FREE" : profile.getCoachingPlan(),
+                profile.isStatsPublic()
         );
     }
 }

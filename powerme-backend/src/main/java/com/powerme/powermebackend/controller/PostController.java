@@ -18,6 +18,7 @@ import com.powerme.powermebackend.entity.Post;
 import com.powerme.powermebackend.repository.PostRepository;
 import com.powerme.powermebackend.util.Mp4DurationReader;
 import com.powerme.powermebackend.util.VideoRangeResponse;
+import com.powerme.powermebackend.util.ImageUploadValidator;
 
 import java.io.IOException;
 
@@ -67,18 +68,12 @@ public class PostController {
             return ResponseEntity.badRequest().build();
         }
 
-        if (image != null && !image.isEmpty()) {
-            String contentType = image.getContentType();
-            if (contentType == null || !contentType.startsWith("image/")) {
-                return ResponseEntity.badRequest().build();
-            }
-            if (image.getSize() > 5 * 1024 * 1024) {
-                return ResponseEntity.badRequest().build();
-            }
+        if (image.getSize() > 5 * 1024 * 1024) {
+            return ResponseEntity.badRequest().build();
         }
 
         byte[] imageData = image.getBytes();
-        String imageType = image.getContentType();
+        String imageType = ImageUploadValidator.validateAndGetMediaType(imageData, image.getContentType());
 
         PostResponse response = postService.createPostWithImage(
                 content,

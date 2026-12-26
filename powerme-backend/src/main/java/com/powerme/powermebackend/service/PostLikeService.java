@@ -9,6 +9,8 @@ import com.powerme.powermebackend.repository.PostRepository;
 import com.powerme.powermebackend.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 
@@ -39,7 +41,7 @@ public class PostLikeService {
 
         Post post = postRepository.findById(postId)
                 .orElseThrow(() ->
-                        new RuntimeException("Post not found"));
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found."));
 
         boolean alreadyLiked =
                 postLikeRepository.existsByPostIdAndUserId(
@@ -66,7 +68,7 @@ public class PostLikeService {
 
         Post post = postRepository.findById(postId)
                 .orElseThrow(() ->
-                        new RuntimeException("Post not found"));
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found."));
 
         postLikeRepository.deleteByPostIdAndUserId(
                 post.getId(), user.getId());
@@ -77,7 +79,7 @@ public class PostLikeService {
     @Transactional(readOnly = true)
     public long getLikeCount(Long postId) {
         if (!postRepository.existsById(postId)) {
-            throw new RuntimeException("Post not found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found.");
         }
 
         return postLikeRepository.countByPostId(postId);

@@ -36,5 +36,7 @@ public record PowerliftingProfileRequest(
         @NotNull(message = "Select how many days per week you go to the gym.")
         @Min(value = 1, message = "Gym days per week must be between 1 and 7.")
         @Max(value = 7, message = "Gym days per week must be between 1 and 7.")
-        Integer gymDaysPerWeek
+        Integer gymDaysPerWeek,
+
+        Boolean statsPublic
 ) {}

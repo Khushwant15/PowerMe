@@ -8,6 +8,7 @@ public record PowerliftingStatsResponse(
         Double benchPrKg,
         Double deadliftPrKg,
         LocalDateTime updatedAt,
-        String coachingPlan
+        String coachingPlan,
+        boolean statsPublic
 ) {
 }

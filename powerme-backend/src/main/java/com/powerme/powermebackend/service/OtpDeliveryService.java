@@ -40,6 +40,32 @@ public class OtpDeliveryService {
     }
 
     public OtpDeliveryResponse sendEmailOtp(String email, String otp) {
+        return sendEmailOtp(
+                email,
+                otp,
+                "PowerMe account verification code",
+                "verification code",
+                5
+        );
+    }
+
+    public OtpDeliveryResponse sendPasswordResetOtp(String email, String otp) {
+        return sendEmailOtp(
+                email,
+                otp,
+                "PowerMe password reset code",
+                "password reset code",
+                10
+        );
+    }
+
+    private OtpDeliveryResponse sendEmailOtp(
+            String email,
+            String otp,
+            String subject,
+            String codeDescription,
+            int expiresInMinutes
+    ) {
         removeExpiredStatuses();
         String deliveryId = UUID.randomUUID().toString();
         if (mailUsername == null || mailUsername.isBlank()) {
@@ -48,7 +74,14 @@ public class OtpDeliveryService {
 
         setStatus(deliveryId, "SENDING", "Sending the code to your email.");
         try {
-            otpMailExecutor.execute(() -> deliverEmailOtp(deliveryId, email, otp));
+            otpMailExecutor.execute(() -> deliverEmailOtp(
+                    deliveryId,
+                    email,
+                    otp,
+                    subject,
+                    codeDescription,
+                    expiresInMinutes
+            ));
         } catch (TaskRejectedException exception) {
             logger.error("OTP email could not be queued because the mail executor rejected the task.");
             return setStatus(deliveryId, "FAILED", "Email delivery is busy. Please try again shortly.");
@@ -66,13 +99,20 @@ public class OtpDeliveryService {
         return status == null ? "UNKNOWN" : status.status();
     }
 
-    private void deliverEmailOtp(String deliveryId, String email, String otp) {
+    private void deliverEmailOtp(
+            String deliveryId,
+            String email,
+            String otp,
+            String subject,
+            String codeDescription,
+            int expiresInMinutes
+    ) {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(mailUsername);
         message.setTo(email);
-        message.setSubject("PowerMe account verification code");
-        message.setText("Your PowerMe verification code is: " + otp
-                + "\n\nThis code expires in 5 minutes.");
+        message.setSubject(subject);
+        message.setText("Your PowerMe " + codeDescription + " is: " + otp
+                + "\n\nThis code expires in " + expiresInMinutes + " minutes.");
         try {
             mailSender.send(message);
             setStatus(deliveryId, "SENT", "Email sent. Check your inbox and spam folder.");

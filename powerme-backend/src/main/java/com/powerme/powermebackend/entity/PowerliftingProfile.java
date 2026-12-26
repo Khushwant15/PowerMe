@@ -46,6 +46,9 @@ public class PowerliftingProfile {
     @Column(name = "coaching_plan", length = 12)
     private String coachingPlan;
 
+    @Column(name = "stats_public", nullable = false)
+    private boolean statsPublic;
+
     public PowerliftingProfile() {
     }
 
@@ -135,4 +138,7 @@ public class PowerliftingProfile {
 
     public String getCoachingPlan() { return coachingPlan; }
     public void setCoachingPlan(String coachingPlan) { this.coachingPlan = coachingPlan; }
+
+    public boolean isStatsPublic() { return statsPublic; }
+    public void setStatsPublic(boolean statsPublic) { this.statsPublic = statsPublic; }
 }

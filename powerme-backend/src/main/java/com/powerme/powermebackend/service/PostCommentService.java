@@ -11,8 +11,10 @@ import com.powerme.powermebackend.repository.PostRepository;
 import com.powerme.powermebackend.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -39,7 +41,7 @@ public class PostCommentService {
     @Transactional
     public CommentResponse addComment(Long postId, CreateCommentRequest request, String email) {
         Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new RuntimeException("Post not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found."));
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
@@ -58,7 +60,7 @@ public class PostCommentService {
     @Transactional(readOnly = true)
     public PagedResponse<CommentResponse> getComments(Long postId, int page, int size) {
         if (!postRepository.existsById(postId)) {
-            throw new RuntimeException("Post not found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found.");
         }
 
         Page<CommentResponse> commentPage = postCommentRepository

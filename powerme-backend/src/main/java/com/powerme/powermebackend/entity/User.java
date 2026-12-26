@@ -47,4 +47,7 @@ public class User {
 
     @Column(nullable = false)
     private String password;
+
+    @Column(name = "token_version", nullable = false)
+    private long tokenVersion;
 }

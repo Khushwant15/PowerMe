@@ -57,7 +57,8 @@ class CourseServiceTest {
                 "   ",
                 "Mild shoulder strain in 2024",
                 "Intermediate (1-3 years)",
-                4
+                4,
+                false
         );
 
         PowerliftingProfileResponse response = courseService.savePowerliftingProfile(request, "alex@example.com");
