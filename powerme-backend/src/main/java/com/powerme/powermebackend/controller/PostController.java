@@ -7,6 +7,7 @@ import com.powerme.powermebackend.dto.PagedResponse;
 import com.powerme.powermebackend.service.PostService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -16,6 +17,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.powerme.powermebackend.entity.Post;
 import com.powerme.powermebackend.repository.PostRepository;
 import com.powerme.powermebackend.util.Mp4DurationReader;
+import com.powerme.powermebackend.util.VideoRangeResponse;
 
 import java.io.IOException;
 
@@ -175,7 +177,10 @@ public class PostController {
     }
 
     @GetMapping("/{postId}/video")
-    public ResponseEntity<byte[]> getPostVideo(@PathVariable Long postId) {
+    public ResponseEntity<byte[]> getPostVideo(
+            @PathVariable Long postId,
+            @RequestHeader(value = HttpHeaders.RANGE, required = false) String rangeHeader
+    ) {
         Post post = postRepository.findById(postId).orElse(null);
         if (post == null || post.getVideoData() == null) {
             return ResponseEntity.notFound().build();
@@ -189,9 +194,7 @@ public class PostController {
             }
         }
 
-        return ResponseEntity.ok()
-                .contentType(mediaType)
-                .body(post.getVideoData());
+        return VideoRangeResponse.respond(post.getVideoData(), mediaType, rangeHeader);
     }
 
     @GetMapping

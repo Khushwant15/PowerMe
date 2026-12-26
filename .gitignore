@@ -21,3 +21,10 @@ Thumbs.db
 
 # Temporary files
 *.tmp
+
+# Squat coach local models and training clips
+squat-coach/.venv/
+squat-coach/models/
+squat-coach/data/
+**/__pycache__/
+*.py[cod]

@@ -5,6 +5,7 @@ import com.powerme.powermebackend.dto.LoginResponse;
 import com.powerme.powermebackend.dto.RegisterRequest;
 import com.powerme.powermebackend.dto.RegisterResponse;
 import com.powerme.powermebackend.dto.RegistrationOtpResponse;
+import com.powerme.powermebackend.dto.OtpDeliveryResponse;
 import com.powerme.powermebackend.dto.ProfileResponse;
 import com.powerme.powermebackend.dto.PowerliftingStatsResponse;
 import com.powerme.powermebackend.dto.ForgotPasswordRequest;
@@ -38,6 +39,7 @@ public class UserService {
 
     private static final long REGISTRATION_OTP_TTL_SECONDS = 300;
     private static final long REGISTRATION_OTP_RESEND_SECONDS = 30;
+    private static final long PASSWORD_RESET_OTP_TTL_SECONDS = 300;
     private static final int OTP_FAILED_ATTEMPTS_LIMIT = 7;
     private static final long OTP_FAILURE_WINDOW_SECONDS = 3600;
     private static final long OTP_LOCKOUT_SECONDS = 3600;
@@ -96,27 +98,29 @@ public class UserService {
         if (pending != null && now.isBefore(pending.expiresAt)) {
             ensureResendAllowed(pending.resendAvailableAt);
             String emailOtp = createOtp();
-            otpDeliveryService.sendEmailOtp(email, emailOtp);
+            OtpDeliveryResponse delivery = otpDeliveryService.sendEmailOtp(email, emailOtp);
             Instant sentAt = Instant.now();
             pending.request = request;
-            pending.emailOtp = emailOtp;
+            pending.emailOtpHash = passwordEncoder.encode(emailOtp);
+            pending.deliveryId = delivery.deliveryId();
             pending.expiresAt = sentAt.plusSeconds(REGISTRATION_OTP_TTL_SECONDS);
             pending.resendAvailableAt = sentAt.plusSeconds(REGISTRATION_OTP_RESEND_SECONDS);
-            return registrationOtpResponse("A new verification email is on its way", email, phoneNumber);
+            return registrationOtpResponse("A new verification email is being sent", email, phoneNumber, delivery);
         }
 
         String emailOtp = createOtp();
-        otpDeliveryService.sendEmailOtp(email, emailOtp);
+        OtpDeliveryResponse delivery = otpDeliveryService.sendEmailOtp(email, emailOtp);
         Instant sentAt = Instant.now();
         pendingRegistrations.put(email, new PendingRegistration(
                 request,
                 email,
-                emailOtp,
+                passwordEncoder.encode(emailOtp),
+                delivery.deliveryId(),
                 sentAt.plusSeconds(REGISTRATION_OTP_TTL_SECONDS),
                 sentAt.plusSeconds(REGISTRATION_OTP_RESEND_SECONDS)
         ));
 
-        return registrationOtpResponse("Your verification email is on its way", email, phoneNumber);
+        return registrationOtpResponse("Your verification email is being sent", email, phoneNumber, delivery);
     }
 
     public synchronized RegistrationOtpResponse resendRegistrationOtp(String requestedEmail) {
@@ -129,12 +133,13 @@ public class UserService {
 
         ensureResendAllowed(pending.resendAvailableAt);
         String emailOtp = createOtp();
-        otpDeliveryService.sendEmailOtp(email, emailOtp);
+        OtpDeliveryResponse delivery = otpDeliveryService.sendEmailOtp(email, emailOtp);
         Instant sentAt = Instant.now();
-        pending.emailOtp = emailOtp;
+        pending.emailOtpHash = passwordEncoder.encode(emailOtp);
+        pending.deliveryId = delivery.deliveryId();
         pending.expiresAt = sentAt.plusSeconds(REGISTRATION_OTP_TTL_SECONDS);
         pending.resendAvailableAt = sentAt.plusSeconds(REGISTRATION_OTP_RESEND_SECONDS);
-        return registrationOtpResponse("A new verification email is on its way", email, pending.request.getPhoneNumber());
+        return registrationOtpResponse("A new verification email is being sent", email, pending.request.getPhoneNumber(), delivery);
     }
 
     public synchronized RegisterResponse verifyRegistration(VerifyRegistrationRequest request) {
@@ -148,8 +153,9 @@ public class UserService {
         if (!Instant.now().isBefore(pending.expiresAt)) {
             throw new InvalidCredentialsException("Your verification code expired. Request a new code.");
         }
+        ensureOtpDeliveryCompleted(pending.deliveryId);
 
-        if (!pending.emailOtp.equals(request.getEmailOtp())) {
+        if (!passwordEncoder.matches(request.getEmailOtp(), pending.emailOtpHash)) {
             Instant blockedUntil = recordFailedOtp(REGISTRATION_OTP_PURPOSE, email);
             if (blockedUntil != null) throwOtpBlocked(blockedUntil);
             throw new InvalidCredentialsException("Invalid email OTP");
@@ -164,6 +170,9 @@ public class UserService {
                 .username(username)
                 .email(email)
                 .phoneNumber(pending.request.getPhoneNumber().trim())
+                .countryIso(pending.request.getCountryIso() == null
+                        ? null
+                        : pending.request.getCountryIso().trim().toUpperCase(Locale.ROOT))
                 .dateOfBirth(pending.request.getDateOfBirth())
                 .password(passwordEncoder.encode(pending.request.getPassword()))
                 .build();
@@ -238,7 +247,11 @@ public class UserService {
                 "Too many incorrect OTP attempts. Try again in " + minutesRemaining + " minutes.");
     }
 
-    private RegistrationOtpResponse registrationOtpResponse(String message, String email, String phoneNumber) {
+    private RegistrationOtpResponse registrationOtpResponse(
+            String message,
+            String email,
+            String phoneNumber,
+            OtpDeliveryResponse delivery) {
         return new RegistrationOtpResponse(
                 message,
                 email,
@@ -246,8 +259,21 @@ public class UserService {
                 null,
                 null,
                 (int) REGISTRATION_OTP_TTL_SECONDS,
-                (int) REGISTRATION_OTP_RESEND_SECONDS
+                (int) REGISTRATION_OTP_RESEND_SECONDS,
+                delivery.deliveryId(),
+                delivery.status(),
+                delivery.message()
         );
+    }
+
+    private void ensureOtpDeliveryCompleted(String deliveryId) {
+        String status = otpDeliveryService.deliveryState(deliveryId);
+        if ("SENDING".equals(status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The email is still being sent. Wait a moment, then try again.");
+        }
+        if (!"SENT".equals(status)) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The email could not be sent. Request a new code and try again.");
+        }
     }
 
     private void ensureResendAllowed(Instant resendAvailableAt) {
@@ -313,6 +339,7 @@ public class UserService {
                 .username(user.getUsername())
                 .email(user.getEmail())
                 .phoneNumber(user.getPhoneNumber())
+                .countryIso(user.getCountryIso())
                 .dateOfBirth(user.getDateOfBirth())
                 .profilePhotoUrl(user.getProfilePhoto() == null
                         ? null
@@ -377,7 +404,7 @@ public class UserService {
         return getProfile(email);
     }
 
-    public void requestPasswordReset(ForgotPasswordRequest request) {
+    public OtpDeliveryResponse requestPasswordReset(ForgotPasswordRequest request) {
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         ensureOtpNotBlocked(PASSWORD_RESET_OTP_PURPOSE, email);
         if (userRepository.findByEmail(email).isEmpty()) {
@@ -385,8 +412,17 @@ public class UserService {
         }
 
         String otp = createOtp();
-        pendingPasswordResets.put(email, new ResetOtp(otp, Instant.now().plusSeconds(600)));
-        otpDeliveryService.sendEmailOtp(email, otp);
+        OtpDeliveryResponse delivery = otpDeliveryService.sendEmailOtp(email, otp);
+        pendingPasswordResets.put(email, new ResetOtp(
+                passwordEncoder.encode(otp),
+                delivery.deliveryId(),
+                Instant.now().plusSeconds(PASSWORD_RESET_OTP_TTL_SECONDS)
+        ));
+        return delivery;
+    }
+
+    public OtpDeliveryResponse getOtpDeliveryStatus(String deliveryId) {
+        return otpDeliveryService.getDeliveryStatus(deliveryId);
     }
 
     public void resetPassword(ResetPasswordRequest request) {
@@ -394,11 +430,12 @@ public class UserService {
         ensureOtpNotBlocked(PASSWORD_RESET_OTP_PURPOSE, email);
         ResetOtp reset = pendingPasswordResets.get(email);
 
-        if (reset == null || Instant.now().isAfter(reset.expiresAt)) {
+        if (reset == null || !Instant.now().isBefore(reset.expiresAt)) {
             pendingPasswordResets.remove(email);
             throw new InvalidCredentialsException("Password reset OTP expired or not found");
         }
-        if (!reset.otp.equals(request.getOtp())) {
+        ensureOtpDeliveryCompleted(reset.deliveryId);
+        if (!passwordEncoder.matches(request.getOtp(), reset.otpHash)) {
             Instant blockedUntil = recordFailedOtp(PASSWORD_RESET_OTP_PURPOSE, email);
             if (blockedUntil != null) throwOtpBlocked(blockedUntil);
             throw new InvalidCredentialsException("Invalid password reset OTP");
@@ -456,11 +493,13 @@ public class UserService {
     }
 
     private static class ResetOtp {
-        private final String otp;
+        private final String otpHash;
+        private final String deliveryId;
         private final Instant expiresAt;
 
-        private ResetOtp(String otp, Instant expiresAt) {
-            this.otp = otp;
+        private ResetOtp(String otpHash, String deliveryId, Instant expiresAt) {
+            this.otpHash = otpHash;
+            this.deliveryId = deliveryId;
             this.expiresAt = expiresAt;
         }
     }
@@ -470,15 +509,18 @@ public class UserService {
     private static class PendingRegistration {
         private RegisterRequest request;
         private final String email;
-        private String emailOtp;
+        private String emailOtpHash;
+        private String deliveryId;
         private Instant expiresAt;
         private Instant resendAvailableAt;
 
         private PendingRegistration(RegisterRequest request, String email,
-                                    String emailOtp, Instant expiresAt, Instant resendAvailableAt) {
+                                    String emailOtpHash, String deliveryId,
+                                    Instant expiresAt, Instant resendAvailableAt) {
             this.request = request;
             this.email = email;
-            this.emailOtp = emailOtp;
+            this.emailOtpHash = emailOtpHash;
+            this.deliveryId = deliveryId;
             this.expiresAt = expiresAt;
             this.resendAvailableAt = resendAvailableAt;
         }

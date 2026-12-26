@@ -1,54 +1,111 @@
 package com.powerme.powermebackend.service;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.core.task.TaskExecutor;
+import com.powerme.powermebackend.dto.OtpDeliveryResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.core.task.TaskRejectedException;
+import org.springframework.http.HttpStatus;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.MailException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Instant;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class OtpDeliveryService {
 
     private static final Logger logger = LoggerFactory.getLogger(OtpDeliveryService.class);
+    private static final long STATUS_RETENTION_SECONDS = 30 * 60;
 
     private final JavaMailSender mailSender;
     private final TaskExecutor otpMailExecutor;
+    private final ConcurrentHashMap<String, DeliveryStatus> deliveryStatuses = new ConcurrentHashMap<>();
 
     @Value("${spring.mail.username:}")
     private String mailUsername;
 
     public OtpDeliveryService(
             JavaMailSender mailSender,
-            @Qualifier("otpMailExecutor") TaskExecutor otpMailExecutor
-    ) {
+            @Qualifier("otpMailExecutor") TaskExecutor otpMailExecutor) {
         this.mailSender = mailSender;
         this.otpMailExecutor = otpMailExecutor;
     }
 
-    public void sendEmailOtp(String email, String otp) {
+    public OtpDeliveryResponse sendEmailOtp(String email, String otp) {
+        removeExpiredStatuses();
+        String deliveryId = UUID.randomUUID().toString();
         if (mailUsername == null || mailUsername.isBlank()) {
-            throw new IllegalStateException("GMAIL_USERNAME is not configured");
+            return setStatus(deliveryId, "FAILED", "Email delivery is unavailable because Gmail is not configured.");
         }
 
-        otpMailExecutor.execute(() -> deliverEmailOtp(email, otp));
+        setStatus(deliveryId, "SENDING", "Sending the code to your email.");
+        try {
+            otpMailExecutor.execute(() -> deliverEmailOtp(deliveryId, email, otp));
+        } catch (TaskRejectedException exception) {
+            logger.error("OTP email could not be queued because the mail executor rejected the task.");
+            return setStatus(deliveryId, "FAILED", "Email delivery is busy. Please try again shortly.");
+        }
+        return getStatusResponse(deliveryId);
     }
 
-    private void deliverEmailOtp(String email, String otp) {
+    public OtpDeliveryResponse getDeliveryStatus(String deliveryId) {
+        removeExpiredStatuses();
+        return getStatusResponse(deliveryId);
+    }
+
+    public String deliveryState(String deliveryId) {
+        DeliveryStatus status = deliveryStatuses.get(deliveryId);
+        return status == null ? "UNKNOWN" : status.status();
+    }
+
+    private void deliverEmailOtp(String deliveryId, String email, String otp) {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(mailUsername);
         message.setTo(email);
         message.setSubject("PowerMe account verification code");
-        message.setText("Your PowerMe email verification code is: " + otp
+        message.setText("Your PowerMe verification code is: " + otp
                 + "\n\nThis code expires in 5 minutes.");
         try {
             mailSender.send(message);
-        } catch (org.springframework.mail.MailAuthenticationException ex) {
-            logger.error("Email OTP delivery failed because Gmail rejected the SMTP credentials.", ex);
-        } catch (org.springframework.mail.MailException ex) {
-            logger.error("Email OTP delivery failed.", ex);
+            setStatus(deliveryId, "SENT", "Email sent. Check your inbox and spam folder.");
+        } catch (MailAuthenticationException exception) {
+            logger.error("OTP email delivery failed: the SMTP server rejected the configured credentials.");
+            setStatus(deliveryId, "FAILED", "Email delivery failed because the mail service rejected its credentials. Please contact support.");
+        } catch (MailException exception) {
+            logger.error("OTP email delivery failed with a mail service error: {}", exception.getClass().getSimpleName());
+            setStatus(deliveryId, "FAILED", "Email delivery failed. Check the email address and try again.");
+        } catch (RuntimeException exception) {
+            logger.error("OTP email delivery failed with an unexpected error: {}", exception.getClass().getSimpleName());
+            setStatus(deliveryId, "FAILED", "Email delivery failed. Please try again.");
         }
+    }
+
+    private OtpDeliveryResponse getStatusResponse(String deliveryId) {
+        DeliveryStatus status = deliveryStatuses.get(deliveryId);
+        if (status == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Email delivery status expired. Request a new code.");
+        }
+        return new OtpDeliveryResponse(deliveryId, status.status(), status.message());
+    }
+
+    private OtpDeliveryResponse setStatus(String deliveryId, String status, String message) {
+        deliveryStatuses.put(deliveryId, new DeliveryStatus(status, message, Instant.now()));
+        return new OtpDeliveryResponse(deliveryId, status, message);
+    }
+
+    private void removeExpiredStatuses() {
+        Instant expiry = Instant.now().minusSeconds(STATUS_RETENTION_SECONDS);
+        deliveryStatuses.entrySet().removeIf(entry -> entry.getValue().updatedAt().isBefore(expiry));
+    }
+
+    private record DeliveryStatus(String status, String message, Instant updatedAt) {
     }
 }

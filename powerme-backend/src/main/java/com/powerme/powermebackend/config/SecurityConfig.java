@@ -89,6 +89,7 @@ public class SecurityConfig {
                                 "/api/posts/*/video",
                                 "/api/stories",
                                 "/api/stories/*/image",
+                                "/api/stories/*/video",
                                 "/api/users/*/profile-photo",
                                 "/api/users/search",
                                 "/api/users/by-username/*",

@@ -27,6 +27,9 @@ public class RegisterRequest {
     @Pattern(regexp = "\\+?[0-9]{7,15}", message = "Enter a valid phone number")
     private String phoneNumber;
 
+    @Pattern(regexp = "[A-Za-z]{2}", message = "Choose a valid country")
+    private String countryIso;
+
     @NotNull(message = "Date of birth is required")
     @Past(message = "Date of birth must be in the past")
     private LocalDate dateOfBirth;

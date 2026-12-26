@@ -30,6 +30,9 @@ public class User {
     @Column(unique = true)
     private String phoneNumber;
 
+    @Column(name = "country_iso", length = 2)
+    private String countryIso;
+
     @Column
     private LocalDate dateOfBirth;
 

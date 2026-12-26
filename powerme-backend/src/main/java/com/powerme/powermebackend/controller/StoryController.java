@@ -5,6 +5,8 @@ import com.powerme.powermebackend.dto.StoryViewerResponse;
 import com.powerme.powermebackend.entity.Story;
 import com.powerme.powermebackend.service.StoryService;
 import com.powerme.powermebackend.util.Mp4DurationReader;
+import com.powerme.powermebackend.util.VideoRangeResponse;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -112,12 +114,17 @@ public class StoryController {
     }
 
     @GetMapping(value = "/{storyId}/video")
-    public ResponseEntity<byte[]> getStoryVideo(@PathVariable Long storyId) {
+    public ResponseEntity<byte[]> getStoryVideo(
+            @PathVariable Long storyId,
+            @RequestHeader(value = HttpHeaders.RANGE, required = false) String rangeHeader
+    ) {
         Story story = storyService.getActiveStoryOrThrow(storyId);
         if (story.getVideoData() == null) return ResponseEntity.notFound().build();
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(story.getVideoType()))
-                .body(story.getVideoData());
+        return VideoRangeResponse.respond(
+                story.getVideoData(),
+                MediaType.parseMediaType(story.getVideoType()),
+                rangeHeader
+        );
     }
 
     @PostMapping("/{storyId}/view")

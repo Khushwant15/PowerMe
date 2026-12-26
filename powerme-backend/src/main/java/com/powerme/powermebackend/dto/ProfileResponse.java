@@ -17,6 +17,7 @@ public class ProfileResponse {
     private String username;
     private String email;
     private String phoneNumber;
+    private String countryIso;
     private LocalDate dateOfBirth;
     private String profilePhotoUrl;
     private String bio;

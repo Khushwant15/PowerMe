@@ -5,6 +5,7 @@ import com.powerme.powermebackend.dto.StoryViewerResponse;
 import com.powerme.powermebackend.entity.Story;
 import com.powerme.powermebackend.entity.StoryView;
 import com.powerme.powermebackend.entity.User;
+import com.powerme.powermebackend.repository.StoryLikeRepository;
 import com.powerme.powermebackend.repository.StoryRepository;
 import com.powerme.powermebackend.repository.StoryViewRepository;
 import com.powerme.powermebackend.repository.UserRepository;
@@ -35,6 +36,9 @@ class StoryServiceTest {
     private StoryViewRepository storyViewRepository;
 
     @Mock
+    private StoryLikeRepository storyLikeRepository;
+
+    @Mock
     private UserRepository userRepository;
 
     private StoryService storyService;
@@ -45,7 +49,7 @@ class StoryServiceTest {
 
     @BeforeEach
     void setUp() {
-        storyService = new StoryService(storyRepository, storyViewRepository, userRepository);
+        storyService = new StoryService(storyRepository, storyLikeRepository, storyViewRepository, userRepository);
 
         owner = User.builder()
                 .id(1L)
@@ -120,7 +124,7 @@ class StoryServiceTest {
     @Test
     void getActiveStoriesIncludesOwnershipAndViewCountOnlyForOwner() {
         when(userRepository.findByEmail("alex@example.com")).thenReturn(Optional.of(owner));
-        when(storyRepository.findAllByExpiresAtAfterAndImageDataIsNotNullOrderByCreatedAtDesc(any()))
+        when(storyRepository.findActiveStories(any()))
                 .thenReturn(List.of(activeStory));
         when(storyViewRepository.countByStoryId(10L)).thenReturn(3L);
 

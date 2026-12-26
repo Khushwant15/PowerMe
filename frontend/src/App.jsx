@@ -1,8 +1,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
-
-const API_BASE_URL = "http://localhost:8080/api";
+import { API_BASE_URL, apiAssetUrl } from "./config/api";
+import PostCard from "./components/PostCard";
+import StoryViewerModal from "./components/StoryViewerModal";
+import PostComposerModal from "./components/PostComposerModal";
+import MessagesDialog from "./components/MessagesDialog";
+import CommentsDialog from "./components/CommentsDialog";
+import SquatCoachPage from "./components/SquatCoachPage";
+import CompetitionNewsPage from "./components/CompetitionNewsPage";
+import WorkoutProgressChart from "./components/WorkoutProgressChart";
+import { WORKOUT_LIFTS } from "./data/workout";
+import { COUNTRY_CODE_OPTIONS } from "./data/countryCodes";
 const MAX_POST_VIDEO_BYTES = 50 * 1024 * 1024;
 const MAX_POST_VIDEO_DURATION_SECONDS = 20;
 const isSupportedPostVideoSize = (width, height) =>
@@ -43,241 +52,13 @@ const POWERLIFTING_COMPETITIONS = [
     source: "Indian Powerlifting Federation calendar",
   },
 ];
-const COUNTRY_CODE_DATA = `
-AF|Afghanistan|+93
-AL|Albania|+355
-DZ|Algeria|+213
-AD|Andorra|+376
-AO|Angola|+244
-AG|Antigua and Barbuda|+1268
-AR|Argentina|+54
-AM|Armenia|+374
-AU|Australia|+61
-AT|Austria|+43
-AZ|Azerbaijan|+994
-BS|Bahamas|+1242
-BH|Bahrain|+973
-BD|Bangladesh|+880
-BB|Barbados|+1246
-BY|Belarus|+375
-BE|Belgium|+32
-BZ|Belize|+501
-BJ|Benin|+229
-BT|Bhutan|+975
-BO|Bolivia|+591
-BA|Bosnia and Herzegovina|+387
-BW|Botswana|+267
-BR|Brazil|+55
-BN|Brunei|+673
-BG|Bulgaria|+359
-BF|Burkina Faso|+226
-BI|Burundi|+257
-KH|Cambodia|+855
-CM|Cameroon|+237
-CA|Canada|+1
-CV|Cape Verde|+238
-CF|Central African Republic|+236
-TD|Chad|+235
-CL|Chile|+56
-CN|China|+86
-CO|Colombia|+57
-KM|Comoros|+269
-CR|Costa Rica|+506
-HR|Croatia|+385
-CU|Cuba|+53
-CY|Cyprus|+357
-CZ|Czechia|+420
-CD|Democratic Republic of the Congo|+243
-DK|Denmark|+45
-DJ|Djibouti|+253
-DM|Dominica|+1767
-DO|Dominican Republic|+1809
-EC|Ecuador|+593
-EG|Egypt|+20
-SV|El Salvador|+503
-GQ|Equatorial Guinea|+240
-ER|Eritrea|+291
-EE|Estonia|+372
-SZ|Eswatini|+268
-ET|Ethiopia|+251
-FJ|Fiji|+679
-FI|Finland|+358
-FR|France|+33
-GA|Gabon|+241
-GM|Gambia|+220
-GE|Georgia|+995
-DE|Germany|+49
-GH|Ghana|+233
-GR|Greece|+30
-GD|Grenada|+1473
-GT|Guatemala|+502
-GN|Guinea|+224
-GW|Guinea-Bissau|+245
-GY|Guyana|+592
-HT|Haiti|+509
-HN|Honduras|+504
-HU|Hungary|+36
-IS|Iceland|+354
-IN|India|+91
-ID|Indonesia|+62
-IR|Iran|+98
-IQ|Iraq|+964
-IE|Ireland|+353
-IL|Israel|+972
-IT|Italy|+39
-CI|Ivory Coast|+225
-JM|Jamaica|+1876
-JP|Japan|+81
-JO|Jordan|+962
-KZ|Kazakhstan|+7
-KE|Kenya|+254
-KI|Kiribati|+686
-KW|Kuwait|+965
-KG|Kyrgyzstan|+996
-LA|Laos|+856
-LV|Latvia|+371
-LB|Lebanon|+961
-LS|Lesotho|+266
-LR|Liberia|+231
-LY|Libya|+218
-LI|Liechtenstein|+423
-LT|Lithuania|+370
-LU|Luxembourg|+352
-MG|Madagascar|+261
-MW|Malawi|+265
-MY|Malaysia|+60
-MV|Maldives|+960
-ML|Mali|+223
-MT|Malta|+356
-MH|Marshall Islands|+692
-MR|Mauritania|+222
-MU|Mauritius|+230
-MX|Mexico|+52
-FM|Micronesia|+691
-MD|Moldova|+373
-MC|Monaco|+377
-MN|Mongolia|+976
-ME|Montenegro|+382
-MA|Morocco|+212
-MZ|Mozambique|+258
-MM|Myanmar|+95
-NA|Namibia|+264
-NR|Nauru|+674
-NP|Nepal|+977
-NL|Netherlands|+31
-NZ|New Zealand|+64
-NI|Nicaragua|+505
-NE|Niger|+227
-NG|Nigeria|+234
-KP|North Korea|+850
-MK|North Macedonia|+389
-NO|Norway|+47
-OM|Oman|+968
-PK|Pakistan|+92
-PW|Palau|+680
-PS|Palestine|+970
-PA|Panama|+507
-PG|Papua New Guinea|+675
-PY|Paraguay|+595
-PE|Peru|+51
-PH|Philippines|+63
-PL|Poland|+48
-PT|Portugal|+351
-QA|Qatar|+974
-CG|Republic of the Congo|+242
-RO|Romania|+40
-RU|Russia|+7
-RW|Rwanda|+250
-KN|Saint Kitts and Nevis|+1869
-LC|Saint Lucia|+1758
-VC|Saint Vincent and the Grenadines|+1784
-WS|Samoa|+685
-SM|San Marino|+378
-ST|Sao Tome and Principe|+239
-SA|Saudi Arabia|+966
-SN|Senegal|+221
-RS|Serbia|+381
-SC|Seychelles|+248
-SL|Sierra Leone|+232
-SG|Singapore|+65
-SK|Slovakia|+421
-SI|Slovenia|+386
-SB|Solomon Islands|+677
-SO|Somalia|+252
-ZA|South Africa|+27
-KR|South Korea|+82
-SS|South Sudan|+211
-ES|Spain|+34
-LK|Sri Lanka|+94
-SD|Sudan|+249
-SR|Suriname|+597
-SE|Sweden|+46
-CH|Switzerland|+41
-SY|Syria|+963
-TW|Taiwan|+886
-TJ|Tajikistan|+992
-TZ|Tanzania|+255
-TH|Thailand|+66
-TL|Timor-Leste|+670
-TG|Togo|+228
-TO|Tonga|+676
-TT|Trinidad and Tobago|+1868
-TN|Tunisia|+216
-TR|Turkey|+90
-TM|Turkmenistan|+993
-TV|Tuvalu|+688
-UG|Uganda|+256
-UA|Ukraine|+380
-AE|United Arab Emirates|+971
-GB|United Kingdom|+44
-US|United States|+1
-UY|Uruguay|+598
-UZ|Uzbekistan|+998
-VU|Vanuatu|+678
-VA|Vatican City|+39
-VE|Venezuela|+58
-VN|Vietnam|+84
-YE|Yemen|+967
-ZM|Zambia|+260
-ZW|Zimbabwe|+263
-AX|Åland Islands|+35818
-AI|Anguilla|+1264
-AW|Aruba|+297
-BM|Bermuda|+1441
-KY|Cayman Islands|+1345
-CW|Curaçao|+5999
-FO|Faroe Islands|+298
-GI|Gibraltar|+350
-GL|Greenland|+299
-GU|Guam|+1671
-GG|Guernsey|+44
-HK|Hong Kong|+852
-IM|Isle of Man|+44
-JE|Jersey|+44
-MO|Macao|+853
-PR|Puerto Rico|+1787
-AS|American Samoa|+1684
-RE|Réunion|+262
-TC|Turks and Caicos Islands|+1649
-VG|British Virgin Islands|+1284
-VI|United States Virgin Islands|+1340
-XK|Kosovo|+383
-`.trim().split("\n").map((row) => {
-  const [iso, name, code] = row.split("|");
-  const flag = [...iso].map((letter) => String.fromCodePoint(127397 + letter.charCodeAt(0))).join("");
-  return { iso, name, code, flag };
-});
-const POPULAR_COUNTRY_CODES = ["IN", "US", "GB", "CA", "AU", "AE", "PK", "BD", "NP", "LK", "SG", "DE", "FR", "JP", "BR"];
-const COUNTRY_CODE_OPTIONS = [...COUNTRY_CODE_DATA].sort((a, b) => {
-  const aPopular = POPULAR_COUNTRY_CODES.indexOf(a.iso);
-  const bPopular = POPULAR_COUNTRY_CODES.indexOf(b.iso);
-  if (aPopular !== -1 || bPopular !== -1) {
-    if (aPopular === -1) return 1;
-    if (bPopular === -1) return -1;
-    return aPopular - bPopular;
-  }
-  return a.name.localeCompare(b.name);
-});
+const OPENPOWERLIFTING_RANKINGS_API = "https://closepowerlifting.com/api/rankings";
+
+function getOpenPowerliftingCountryName(countryIso) {
+  const aliases = { US: "USA", GB: "UK", CZ: "Czechia", KR: "Korea", TR: "Turkey" };
+  if (aliases[countryIso]) return aliases[countryIso];
+  return COUNTRY_CODE_OPTIONS.find((option) => option.iso === countryIso)?.name || "";
+}
 
 function formatVoiceCallDuration(totalSeconds) {
   const minutes = Math.floor(totalSeconds / 60).toString().padStart(2, "0");
@@ -342,11 +123,15 @@ function App() {
   const [otpExpiresSeconds, setOtpExpiresSeconds] = useState(0);
   const [otpResendSeconds, setOtpResendSeconds] = useState(0);
   const [otpResending, setOtpResending] = useState(false);
+  const [otpDeliveryId, setOtpDeliveryId] = useState("");
+  const [otpDeliveryStatus, setOtpDeliveryStatus] = useState("");
+  const [otpDeliveryMessage, setOtpDeliveryMessage] = useState("");
   const [authMode, setAuthMode] = useState("register");
   const [resetMode, setResetMode] = useState(false);
   const [resetStep, setResetStep] = useState("email");
   const [resetEmail, setResetEmail] = useState("");
   const [resetOtp, setResetOtp] = useState("");
+  const [resetOtpExpiresSeconds, setResetOtpExpiresSeconds] = useState(0);
   const [resetNewPassword, setResetNewPassword] = useState("");
   const [authInputsUnlocked, setAuthInputsUnlocked] = useState(false);
   const [authFormKey, setAuthFormKey] = useState(() => Math.random().toString(36).slice(2));
@@ -381,6 +166,9 @@ function App() {
   const [profilePhotoPreview, setProfilePhotoPreview] = useState("");
   const [profilePhotoVersion, setProfilePhotoVersion] = useState(0);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [profileDataLoading, setProfileDataLoading] = useState(false);
+  const [profileLoadError, setProfileLoadError] = useState("");
+  const [profileReloadKey, setProfileReloadKey] = useState(0);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [profileSearchOpen, setProfileSearchOpen] = useState(false);
   const [profileSearchQuery, setProfileSearchQuery] = useState("");
@@ -415,6 +203,7 @@ function App() {
   const [activeConversation, setActiveConversation] = useState(null);
   const [conversationMessages, setConversationMessages] = useState([]);
   const [conversationPage, setConversationPage] = useState(0);
+  const [conversationTotalMessages, setConversationTotalMessages] = useState(0);
   const [conversationHasOlder, setConversationHasOlder] = useState(false);
   const [conversationOlderLoading, setConversationOlderLoading] = useState(false);
   const [conversationLoadFailure, setConversationLoadFailure] = useState(null);
@@ -464,6 +253,47 @@ function App() {
   const [plError, setPlError] = useState("");
   const [profilePageOpen, setProfilePageOpen] = useState(() => window.location.hash === "#profile");
   const [competitionPageOpen, setCompetitionPageOpen] = useState(() => window.location.hash === "#competitions");
+  const [workoutPageOpen, setWorkoutPageOpen] = useState(() => window.location.hash === "#workouts");
+  const [leaderboardPageOpen, setLeaderboardPageOpen] = useState(() => window.location.hash === "#leaderboard");
+  const [squatCoachPageOpen, setSquatCoachPageOpen] = useState(() => window.location.hash === "#squat-coach");
+  const [squatCoachVideo, setSquatCoachVideo] = useState(null);
+  const [squatCoachPreviewUrl, setSquatCoachPreviewUrl] = useState("");
+  const [squatCoachCameraView, setSquatCoachCameraView] = useState("side");
+  const [squatCoachDuration, setSquatCoachDuration] = useState(0);
+  const [squatCoachAnalyzing, setSquatCoachAnalyzing] = useState(false);
+  const [squatCoachResult, setSquatCoachResult] = useState(null);
+  const [squatCoachError, setSquatCoachError] = useState("");
+  const squatCoachInputRef = useRef(null);
+  const [leaderboardLift, setLeaderboardLift] = useState("DOTS");
+  const [leaderboardScope, setLeaderboardScope] = useState("WORLD");
+  const [leaderboardCountry, setLeaderboardCountry] = useState("");
+  const [leaderboardCountryQuery, setLeaderboardCountryQuery] = useState("");
+  const [leaderboardCountrySource, setLeaderboardCountrySource] = useState("");
+  const [leaderboardCurrentPage, setLeaderboardCurrentPage] = useState(1);
+  const [leaderboardPagination, setLeaderboardPagination] = useState(null);
+  const [leaderboardFetchedAt, setLeaderboardFetchedAt] = useState("");
+  const [leaderboardEntries, setLeaderboardEntries] = useState([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [leaderboardError, setLeaderboardError] = useState("");
+  const [leaderboardCountrySaving, setLeaderboardCountrySaving] = useState(false);
+  const [leaderboardNotice, setLeaderboardNotice] = useState("");
+  const [workoutLogs, setWorkoutLogs] = useState([]);
+  const [workoutPage, setWorkoutPage] = useState(0);
+  const [workoutHasMore, setWorkoutHasMore] = useState(false);
+  const [workoutHistoryLoading, setWorkoutHistoryLoading] = useState(false);
+  const [workoutHistoryError, setWorkoutHistoryError] = useState(null);
+  const [workoutSummary, setWorkoutSummary] = useState(null);
+  const [workoutSummaryLoading, setWorkoutSummaryLoading] = useState(false);
+  const [workoutSummaryError, setWorkoutSummaryError] = useState("");
+  const [workoutLift, setWorkoutLift] = useState("SQUAT");
+  const [workoutDate, setWorkoutDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [workoutSetNumber, setWorkoutSetNumber] = useState("1");
+  const [workoutRepetitions, setWorkoutRepetitions] = useState("5");
+  const [workoutWeightKg, setWorkoutWeightKg] = useState("");
+  const [workoutRpe, setWorkoutRpe] = useState("7");
+  const [workoutSaving, setWorkoutSaving] = useState(false);
+  const [workoutFormError, setWorkoutFormError] = useState("");
+  const [workoutNotice, setWorkoutNotice] = useState("");
   const [profileEditMode, setProfileEditMode] = useState(false);
   const [postModalOpen, setPostModalOpen] = useState(false);
   const [composerMode, setComposerMode] = useState("choose");
@@ -542,10 +372,14 @@ function App() {
     setOtpExpiresSeconds(0);
     setOtpResendSeconds(0);
     setOtpResending(false);
+    setOtpDeliveryId("");
+    setOtpDeliveryStatus("");
+    setOtpDeliveryMessage("");
     setResetMode(false);
     setResetStep("email");
     setResetEmail("");
     setResetOtp("");
+    setResetOtpExpiresSeconds(0);
     setResetNewPassword("");
   }, []);
 
@@ -614,6 +448,62 @@ function App() {
   }, [registrationPending]);
 
   useEffect(() => {
+    if (!resetMode || resetStep !== "otp") return undefined;
+    const timer = window.setInterval(() => {
+      setResetOtpExpiresSeconds((remaining) => Math.max(0, remaining - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resetMode, resetStep]);
+
+  useEffect(() => {
+    if (!otpDeliveryId || otpDeliveryStatus !== "SENDING") return undefined;
+    let active = true;
+    let attempts = 0;
+    let timer;
+    const pollDelivery = async () => {
+      attempts += 1;
+      try {
+        const response = await fetch(`${API_BASE_URL}/auth/otp-delivery/${encodeURIComponent(otpDeliveryId)}`);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.detail || data.message || "Could not confirm email delivery.");
+        if (!active) return;
+        const status = String(data.status || "SENDING").toUpperCase();
+        const statusMessage = data.message || "Sending the code to your email.";
+        setOtpDeliveryStatus(status);
+        setOtpDeliveryMessage(statusMessage);
+        if (status === "SENT") {
+          setMessage(statusMessage);
+          setError("");
+          return;
+        }
+        if (status === "FAILED") {
+          setMessage("");
+          setError(statusMessage);
+          return;
+        }
+      } catch (deliveryError) {
+        if (!active) return;
+        if (attempts >= 40) {
+          setOtpDeliveryStatus("UNKNOWN");
+          setOtpDeliveryMessage("Delivery is taking longer than usual. Check your inbox or request another code.");
+          setError(deliveryError.message || "Could not confirm email delivery. Check your inbox or request another code.");
+          return;
+        }
+      }
+      if (active && attempts < 40) timer = window.setTimeout(pollDelivery, 1500);
+      else if (active) {
+        setOtpDeliveryStatus("UNKNOWN");
+        setOtpDeliveryMessage("Delivery is taking longer than usual. Check your inbox or request another code.");
+      }
+    };
+    timer = window.setTimeout(pollDelivery, 1200);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [otpDeliveryId, otpDeliveryStatus]);
+
+  useEffect(() => {
     if (!token) return undefined;
     const updatePresence = () => {
       const body = messageTyping && activeConversation?.userId
@@ -656,7 +546,7 @@ function App() {
     let active = true;
     const refreshMessages = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/messages/with/${userId}?page=0&size=30`, {
+        const response = await fetch(`${API_BASE_URL}/messages/with/${userId}?page=0&size=100`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!response.ok) return;
@@ -671,7 +561,7 @@ function App() {
               new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime() || Number(left.id) - Number(right.id)
             ));
           });
-          setConversationHasOlder((current) => current || Boolean(data.hasMore));
+          setConversationTotalMessages(Number(data.totalElements) || newestItems.length);
         }
       } catch { /* Keep the last loaded messages while offline. */ }
     };
@@ -799,6 +689,309 @@ function App() {
       setProfilePostsLoadFailure({ message: err.message || "Could not load profile posts.", username, page, append });
     } finally {
       setProfilePostsLoading(false);
+    }
+  }
+
+  async function loadWorkoutHistory(page = 0, append = false) {
+    if (!token) return;
+    setWorkoutHistoryLoading(true);
+    setWorkoutHistoryError(null);
+    try {
+      const response = await fetch(`${API_BASE_URL}/workouts?page=${page}&size=20`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || data.message || "Could not load training history.");
+      const items = Array.isArray(data.items) ? data.items : [];
+      setWorkoutLogs((current) => append
+        ? [...current, ...items.filter((item) => !current.some((existing) => existing.id === item.id))]
+        : items);
+      setWorkoutPage(data.page ?? page);
+      setWorkoutHasMore(Boolean(data.hasMore));
+    } catch (err) {
+      setWorkoutHistoryError({ message: err.message || "Could not load training history.", page, append });
+    } finally {
+      setWorkoutHistoryLoading(false);
+    }
+  }
+
+  async function loadWorkoutSummary() {
+    if (!token) return;
+    setWorkoutSummaryLoading(true);
+    setWorkoutSummaryError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/workouts/summary`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || data.message || "Could not load workout progress.");
+      setWorkoutSummary(data);
+    } catch (err) {
+      setWorkoutSummaryError(err.message || "Could not load workout progress.");
+    } finally {
+      setWorkoutSummaryLoading(false);
+    }
+  }
+
+  function openWorkoutTracker() {
+    if (workoutPageOpen) {
+      loadWorkoutHistory(0, false);
+      loadWorkoutSummary();
+      return;
+    }
+    setViewedProfile(null);
+    setProfilePageOpen(false);
+    setCompetitionPageOpen(false);
+    setLeaderboardPageOpen(false);
+    setSquatCoachPageOpen(false);
+    setWorkoutPageOpen(true);
+    setWorkoutLogs([]);
+    setWorkoutPage(0);
+    setWorkoutHasMore(false);
+    setWorkoutNotice("");
+    setWorkoutFormError("");
+    window.location.hash = "workouts";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function openSquatCoach() {
+    setViewedProfile(null);
+    setProfilePageOpen(false);
+    setCompetitionPageOpen(false);
+    setWorkoutPageOpen(false);
+    setLeaderboardPageOpen(false);
+    setSquatCoachPageOpen(false);
+    if (squatCoachPreviewUrl) URL.revokeObjectURL(squatCoachPreviewUrl);
+    setSquatCoachPreviewUrl("");
+    setSquatCoachVideo(null);
+    setSquatCoachDuration(0);
+    setSquatCoachResult(null);
+    setSquatCoachError("");
+    setSquatCoachPageOpen(true);
+    setSquatCoachError("");
+    window.location.hash = "squat-coach";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function handleSquatCoachVideoChange(event) {
+    const file = event.target.files?.[0] || null;
+    if (squatCoachPreviewUrl) URL.revokeObjectURL(squatCoachPreviewUrl);
+    setSquatCoachResult(null);
+    setSquatCoachError("");
+    setSquatCoachDuration(0);
+    if (!file) {
+      setSquatCoachVideo(null);
+      setSquatCoachPreviewUrl("");
+      return;
+    }
+    if (file.size > MAX_POST_VIDEO_BYTES) {
+      setSquatCoachVideo(null);
+      setSquatCoachPreviewUrl("");
+      setSquatCoachError("Choose a video smaller than 50 MB.");
+      event.target.value = "";
+      return;
+    }
+    if (!file.type.startsWith("video/")) {
+      setSquatCoachVideo(null);
+      setSquatCoachPreviewUrl("");
+      setSquatCoachError("Choose a video file to analyze your squat.");
+      event.target.value = "";
+      return;
+    }
+    setSquatCoachVideo(file);
+    setSquatCoachPreviewUrl(URL.createObjectURL(file));
+  }
+
+  function handleSquatCoachMetadata(event) {
+    const duration = Number(event.currentTarget.duration);
+    if (!Number.isFinite(duration)) return;
+    setSquatCoachDuration(duration);
+    if (duration > MAX_POST_VIDEO_DURATION_SECONDS) {
+      setSquatCoachError("Squat analysis supports clips up to 20 seconds.");
+    }
+  }
+
+  async function handleSquatCoachAnalyze(event) {
+    event.preventDefault();
+    if (!token || !squatCoachVideo || squatCoachAnalyzing) return;
+    if (squatCoachDuration > MAX_POST_VIDEO_DURATION_SECONDS) {
+      setSquatCoachError("Choose a clip that is 20 seconds or shorter.");
+      return;
+    }
+    setSquatCoachAnalyzing(true);
+    setSquatCoachError("");
+    setSquatCoachResult(null);
+    try {
+      const formData = new FormData();
+      formData.append("video", squatCoachVideo);
+      formData.append("cameraView", squatCoachCameraView);
+      const response = await fetch(`${API_BASE_URL}/analysis/squat`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || data.message || "Could not analyze this squat video.");
+      setSquatCoachResult(data);
+    } catch (err) {
+      setSquatCoachError(err.message || "Could not connect to squat analysis.");
+    } finally {
+      setSquatCoachAnalyzing(false);
+    }
+  }
+
+  function clearSquatCoachVideo() {
+    if (squatCoachPreviewUrl) URL.revokeObjectURL(squatCoachPreviewUrl);
+    setSquatCoachPreviewUrl("");
+    setSquatCoachVideo(null);
+    setSquatCoachDuration(0);
+    setSquatCoachResult(null);
+    setSquatCoachError("");
+    if (squatCoachInputRef.current) squatCoachInputRef.current.value = "";
+  }
+
+  useEffect(() => () => {
+    if (squatCoachPreviewUrl) URL.revokeObjectURL(squatCoachPreviewUrl);
+  }, [squatCoachPreviewUrl]);
+
+  useEffect(() => {
+    if (!token || !workoutPageOpen) return;
+    loadWorkoutHistory(0, false);
+    loadWorkoutSummary();
+  }, [token, workoutPageOpen]);
+
+  async function loadPowerliftingLeaderboard() {
+    if (!token || !leaderboardPageOpen) return;
+    if (leaderboardScope === "COUNTRY" && !leaderboardCountrySource) {
+      setLeaderboardEntries([]);
+      setLeaderboardPagination(null);
+      setLeaderboardError("");
+      setLeaderboardLoading(false);
+      return;
+    }
+    setLeaderboardLoading(true);
+    setLeaderboardError("");
+    try {
+      const sort = leaderboardLift === "TOTAL" ? "by-total" : `by-${leaderboardLift.toLowerCase()}`;
+      const params = new URLSearchParams({
+        sort,
+        event: "full-power",
+        current_page: String(leaderboardCurrentPage),
+        per_page: "100",
+        units: "kg",
+      });
+      if (leaderboardScope === "COUNTRY") params.set("country", leaderboardCountrySource);
+      const response = await fetch(`${OPENPOWERLIFTING_RANKINGS_API}?${params.toString()}`, {
+        credentials: "omit",
+        headers: { Accept: "application/json" },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.status === "error") throw new Error(payload.message || "Could not load worldwide competition rankings.");
+      setLeaderboardEntries(Array.isArray(payload.data) ? payload.data : []);
+      setLeaderboardPagination(payload.pagination || null);
+      setLeaderboardFetchedAt(new Date().toISOString());
+    } catch (err) {
+      setLeaderboardError(err.message || "Could not load worldwide competition rankings.");
+    } finally {
+      setLeaderboardLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!token || !leaderboardPageOpen) return undefined;
+    void loadPowerliftingLeaderboard();
+    const timer = window.setInterval(() => { void loadPowerliftingLeaderboard(); }, 300000);
+    return () => window.clearInterval(timer);
+  }, [token, leaderboardPageOpen, leaderboardLift, leaderboardScope, leaderboardCountrySource, leaderboardCurrentPage]);
+
+  function handleSearchLeaderboardCountry() {
+    const query = leaderboardCountryQuery.trim();
+    if (!query) {
+      setLeaderboardCountry("");
+      setLeaderboardCountrySource("");
+      setLeaderboardPagination(null);
+      setLeaderboardCurrentPage(1);
+      return;
+    }
+    const selected = COUNTRY_CODE_OPTIONS.find((option) => (
+      option.name.toLowerCase() === query.toLowerCase() || option.iso.toLowerCase() === query.toLowerCase()
+    ));
+    setLeaderboardCountry(selected?.iso || "");
+    setLeaderboardCountrySource(selected ? getOpenPowerliftingCountryName(selected.iso) : query);
+    setLeaderboardCurrentPage(1);
+    setLeaderboardNotice("");
+  }
+
+  async function handleSaveLeaderboardCountry() {
+    if (!token || !leaderboardCountry || leaderboardCountrySaving) return;
+    setLeaderboardCountrySaving(true);
+    setLeaderboardNotice("");
+    setLeaderboardError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/leaderboard/country`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ countryIso: leaderboardCountry }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || data.message || "Could not save your country.");
+      setProfile((current) => current ? { ...current, countryIso: data.countryIso || leaderboardCountry } : current);
+      setLeaderboardNotice("Your country is saved. Your country ranking will use this profile setting.");
+    } catch (err) {
+      setLeaderboardError(err.message || "Could not save your country.");
+    } finally {
+      setLeaderboardCountrySaving(false);
+    }
+  }
+
+  function openLeaderboardPage() {
+    setViewedProfile(null);
+    setProfilePageOpen(false);
+    setCompetitionPageOpen(false);
+    setWorkoutPageOpen(false);
+    setSquatCoachPageOpen(false);
+    setLeaderboardPageOpen(true);
+    setLeaderboardNotice("");
+    const countryIso = profile?.countryIso || "";
+    setLeaderboardCountry(countryIso);
+    setLeaderboardCountryQuery(COUNTRY_CODE_OPTIONS.find((option) => option.iso === countryIso)?.name || "");
+    setLeaderboardCountrySource(getOpenPowerliftingCountryName(countryIso));
+    setLeaderboardCurrentPage(1);
+    window.location.hash = "leaderboard";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function handleCreateWorkoutLog(event) {
+    event.preventDefault();
+    if (!token || workoutSaving) return;
+    setWorkoutSaving(true);
+    setWorkoutFormError("");
+    setWorkoutNotice("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/workouts`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lift: workoutLift,
+          trainingDate: workoutDate,
+          setNumber: Number(workoutSetNumber),
+          repetitions: Number(workoutRepetitions),
+          weightKg: Number(workoutWeightKg),
+          rpe: Number(workoutRpe),
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || data.message || "Could not save this training set.");
+      setWorkoutNotice(data.personalRecord
+        ? `New ${WORKOUT_LIFTS.find((lift) => lift.id === data.lift)?.label || data.lift} PR! Estimated 1RM is ${Number(data.estimatedOneRepMaxKg).toFixed(1)} kg.`
+        : `${WORKOUT_LIFTS.find((lift) => lift.id === data.lift)?.label || data.lift} set saved.`);
+      setWorkoutWeightKg("");
+      setWorkoutSetNumber((current) => String(Math.min(30, Number(current || 1) + 1)));
+      await Promise.all([loadWorkoutHistory(0, false), loadWorkoutSummary()]);
+    } catch (err) {
+      setWorkoutFormError(err.message || "Could not save this training set.");
+    } finally {
+      setWorkoutSaving(false);
     }
   }
 
@@ -1068,6 +1261,8 @@ function App() {
     setFollowListDialog(null);
     setProfileSearchQuery("");
     setCompetitionPageOpen(false);
+    setWorkoutPageOpen(false);
+    setLeaderboardPageOpen(false);
     if (profile?.username === username) {
       setViewedProfile(null);
       setProfilePageOpen(true);
@@ -1218,15 +1413,23 @@ function App() {
     setDirectMessageError("");
     setConversationLoadFailure(null);
     try {
-      const response = await fetch(`${API_BASE_URL}/messages/with/${userId}?page=${page}&size=30`, {
+      const response = await fetch(`${API_BASE_URL}/messages/with/${userId}?page=${page}&size=100`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || data.detail || "Could not load this conversation.");
       const items = Array.isArray(data.items) ? data.items : [];
-      setConversationMessages((current) => appendOlder ? [...items, ...current] : items);
+      setConversationMessages((current) => {
+        if (!appendOlder) return items;
+        const byId = new Map(current.map((item) => [item.id, item]));
+        items.forEach((item) => byId.set(item.id, item));
+        return [...byId.values()].sort((left, right) => (
+          new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime() || Number(left.id) - Number(right.id)
+        ));
+      });
       setConversationPage(data.page ?? page);
       setConversationHasOlder(Boolean(data.hasMore));
+      setConversationTotalMessages(Number(data.totalElements) || items.length);
       setMessageConversations((current) => current.map((conversation) => (
         conversation.userId === userId ? { ...conversation, unreadCount: 0 } : conversation
       )));
@@ -1239,7 +1442,7 @@ function App() {
   }
 
   function loadOlderConversationMessages() {
-    if (!activeConversation || conversationOlderLoading || !conversationHasOlder) return;
+    if (!activeConversation || conversationOlderLoading || (!conversationHasOlder && conversationTotalMessages <= conversationMessages.length)) return;
     loadConversationMessages(activeConversation.userId, conversationPage + 1, true);
   }
 
@@ -1249,6 +1452,7 @@ function App() {
     setConversationMessages([]);
     setConversationPage(0);
     setConversationHasOlder(false);
+    setConversationTotalMessages(0);
     setDirectMessageDraft("");
       setMessageTyping(false);
     loadMessageConversations();
@@ -1267,6 +1471,7 @@ function App() {
     setConversationMessages([]);
     setConversationPage(0);
     setConversationHasOlder(false);
+    setConversationTotalMessages(0);
     setDirectMessageDraft("");
     loadMessageConversations();
     loadConversationMessages(userId);
@@ -1290,7 +1495,12 @@ function App() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || data.detail || "Could not send this message.");
-      setConversationMessages((current) => [...current, data]);
+      setConversationMessages((current) => {
+        if (current.some((item) => item.id === data.id)) return current;
+        return [...current, data].sort((left, right) => (
+          new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime() || Number(left.id) - Number(right.id)
+        ));
+      });
       setDirectMessageDraft("");
       setMessageTyping(false);
       loadMessageConversations();
@@ -1944,6 +2154,9 @@ function App() {
     const syncMainPage = () => {
       setProfilePageOpen(window.location.hash === "#profile");
       setCompetitionPageOpen(window.location.hash === "#competitions");
+      setWorkoutPageOpen(window.location.hash === "#workouts");
+      setLeaderboardPageOpen(window.location.hash === "#leaderboard");
+      setSquatCoachPageOpen(window.location.hash === "#squat-coach");
     };
     window.addEventListener("hashchange", syncMainPage);
     return () => window.removeEventListener("hashchange", syncMainPage);
@@ -1952,6 +2165,9 @@ function App() {
   function openCompetitionPage() {
     setViewedProfile(null);
     setProfilePageOpen(false);
+    setWorkoutPageOpen(false);
+    setLeaderboardPageOpen(false);
+    setSquatCoachPageOpen(false);
     setCompetitionPageOpen(true);
     window.location.hash = "competitions";
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1974,22 +2190,44 @@ function App() {
   useEffect(() => {
     if (!token) {
       setProfile(null);
+      setProfileDataLoading(false);
+      setProfileLoadError("");
       return;
     }
-
+    let active = true;
+    setProfileDataLoading(true);
+    setProfileLoadError("");
     fetch(`${API_BASE_URL}/users/me`, {
       headers: { Authorization: `Bearer ${token}` },
     })
-      .then((response) => response.ok ? response.json() : null)
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) {
+            throw new Error("Your sign-in session expired. Log in again to open your profile.");
+          }
+          throw new Error(data.message || data.detail || "Could not load your profile.");
+        }
+        return data;
+      })
       .then((data) => {
-        if (!data) return;
+        if (!active) return;
         setProfile(data);
         setProfilePhotoVersion(Date.now());
         setProfileUsername(data.username || "");
         setProfileBio(data.bio || "");
+        setProfileLoadError("");
       })
-      .catch(() => setProfile(null));
-  }, [token]);
+      .catch((err) => {
+        if (!active) return;
+        setProfile(null);
+        setProfileLoadError(err.message || "Could not load your profile.");
+      })
+      .finally(() => {
+        if (active) setProfileDataLoading(false);
+      });
+    return () => { active = false; };
+  }, [token, profileReloadKey]);
 
   async function handleLogin(event) {
     event.preventDefault();
@@ -2042,6 +2280,9 @@ function App() {
     event.preventDefault();
     setError("");
     setMessage("");
+    setOtpDeliveryId("");
+    setOtpDeliveryStatus("");
+    setOtpDeliveryMessage("");
     setLoginLoading(true);
 
     try {
@@ -2054,7 +2295,8 @@ function App() {
       if (!response.ok) throw new Error(data.detail || data.message || data.error || "Could not send reset OTP.");
 
       setResetStep("otp");
-      setMessage("Password reset OTP sent to your email.");
+      setResetOtpExpiresSeconds(300);
+      applyOtpDeliveryResponse(data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -2091,6 +2333,9 @@ function App() {
     event.preventDefault();
     setError("");
     setMessage("");
+    setOtpDeliveryId("");
+    setOtpDeliveryStatus("");
+    setOtpDeliveryMessage("");
 
     if (!phoneCountryCode) {
       setError("Please select a country code for your phone number.");
@@ -2115,6 +2360,7 @@ function App() {
           username: username.trim(),
           email: email.trim(),
           phoneNumber: fullPhoneNumber,
+          countryIso: phoneCountryIso,
           dateOfBirth,
           password,
         }),
@@ -2129,9 +2375,7 @@ function App() {
       setEmailOtp("");
       setOtpExpiresSeconds(Number(data.expiresInSeconds) || 300);
       setOtpResendSeconds(Number(data.resendAfterSeconds) || 30);
-      setMessage(
-        data.message || "Your verification email is on its way."
-      );
+      applyOtpDeliveryResponse(data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -2165,11 +2409,30 @@ function App() {
       setEmailOtp("");
       setOtpExpiresSeconds(Number(data.expiresInSeconds) || 300);
       setOtpResendSeconds(Number(data.resendAfterSeconds) || 30);
-      setMessage(data.message || "A new verification email is on its way.");
+      applyOtpDeliveryResponse(data);
     } catch (err) {
       setError(err.message);
     } finally {
       setOtpResending(false);
+    }
+  }
+
+  function applyOtpDeliveryResponse(data) {
+    const deliveryStatus = String(data.deliveryStatus || data.status || "SENT").toUpperCase();
+    const deliveryId = data.deliveryId || "";
+    const deliveryMessage = data.deliveryMessage || data.message || "Email sent. Check your inbox and spam folder.";
+    setOtpDeliveryId(deliveryId);
+    setOtpDeliveryStatus(deliveryStatus);
+    setOtpDeliveryMessage(deliveryMessage);
+    if (deliveryStatus === "FAILED") {
+      setMessage("");
+      setError(deliveryMessage);
+    } else if (deliveryStatus === "SENDING") {
+      setError("");
+      setMessage("Sending your one-time code…");
+    } else {
+      setError("");
+      setMessage(deliveryMessage);
     }
   }
 
@@ -2299,11 +2562,22 @@ function App() {
     setMessageConversations([]);
     setActiveConversation(null);
     setConversationMessages([]);
+    setConversationTotalMessages(0);
     setDirectMessageDraft("");
     setDirectMessageError("");
     
     setProfilePageOpen(false);
     setCompetitionPageOpen(false);
+    setWorkoutPageOpen(false);
+    setLeaderboardPageOpen(false);
+    setSquatCoachPageOpen(false);
+    if (squatCoachPreviewUrl) URL.revokeObjectURL(squatCoachPreviewUrl);
+    setSquatCoachPreviewUrl("");
+    setSquatCoachVideo(null);
+    setSquatCoachDuration(0);
+    setSquatCoachResult(null);
+    setSquatCoachError("");
+    if (squatCoachInputRef.current) squatCoachInputRef.current.value = "";
     setViewedProfile(null);
     setProfilePosts([]);
     setFollowListDialog(null);
@@ -2668,7 +2942,7 @@ function App() {
               <input autoFocus value={profileSearchQuery} onChange={(event) => setProfileSearchQuery(event.target.value)} placeholder="Search people" aria-label="Search people" />
               <div className="profile-search-results">
                 {profileSearchResults.map((person) => <button key={person.id} type="button" onClick={() => openPublicProfile(person.username)}>
-                  <span className="search-result-avatar">{person.profilePhotoUrl && <img src={`http://localhost:8080${person.profilePhotoUrl}`} alt="" />}{!person.profilePhotoUrl && (person.username || "P").charAt(0).toUpperCase()}</span>
+                  <span className="search-result-avatar">{person.profilePhotoUrl && <img src={apiAssetUrl(person.profilePhotoUrl)} alt="" />}{!person.profilePhotoUrl && (person.username || "P").charAt(0).toUpperCase()}</span>
                   <span><strong>{person.username}</strong><small>{person.fullName}</small></span>
                 </button>)}
                 {profileSearchLoading && <p>Searching profiles…</p>}
@@ -2677,7 +2951,7 @@ function App() {
                   <div className="search-history-heading">Recent</div>
                   {profileSearchHistory.map((person) => <div className="search-history-row" key={person.username}>
                     <button type="button" className="search-history-profile" onClick={() => openPublicProfile(person.username)}>
-                      <span className="search-result-avatar">{person.profilePhotoUrl && <img src={`http://localhost:8080${person.profilePhotoUrl}`} alt="" />}{!person.profilePhotoUrl && (person.username || "P").charAt(0).toUpperCase()}</span>
+                      <span className="search-result-avatar">{person.profilePhotoUrl && <img src={apiAssetUrl(person.profilePhotoUrl)} alt="" />}{!person.profilePhotoUrl && (person.username || "P").charAt(0).toUpperCase()}</span>
                       <span><strong>{person.username}</strong><small>{person.fullName}</small></span>
                     </button>
                     <button type="button" className="search-history-remove" onClick={() => removeProfileFromHistory(person.username)} aria-label={`Remove ${person.username} from search history`}>×</button>
@@ -2725,7 +2999,7 @@ function App() {
                   >
                     <span className="notification-avatar">
                       {(item.actorUsername || "P").charAt(0).toUpperCase()}
-                      {item.actorProfilePhotoUrl && <img src={`http://localhost:8080${item.actorProfilePhotoUrl}`} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
+                      {item.actorProfilePhotoUrl && <img src={apiAssetUrl(item.actorProfilePhotoUrl)} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
                     </span>
                     <span className="notification-copy">
                       <span>
@@ -2741,7 +3015,7 @@ function App() {
               </div>
             </section>}
           </div>}
-          {token && profile && (
+          {token && (
             <div className="profile-menu">
               <button
                 type="button"
@@ -2751,12 +3025,12 @@ function App() {
                 onClick={() => setProfileMenuOpen((open) => !open)}
               >
                 <span className="avatar-fallback">
-                  {(profile.username || "P").charAt(0).toUpperCase()}
+                  {(profile?.username || "P").charAt(0).toUpperCase()}
                 </span>
-                {profile.profilePhotoUrl && (
+                {profile?.profilePhotoUrl && (
                   <img
                     className="avatar-photo"
-                    src={`http://127.0.0.1:8080${profile.profilePhotoUrl}?v=${profilePhotoVersion}`}
+                      src={`${apiAssetUrl(profile.profilePhotoUrl)}?v=${profilePhotoVersion}`}
                     alt="Profile"
                     onError={(event) => { event.currentTarget.style.display = "none"; }}
                   />
@@ -2768,7 +3042,6 @@ function App() {
                   <button
                     type="button"
                     onClick={() => {
-                      
                       setProfileMenuOpen(false);
                       setViewedProfile(null);
                       setCompetitionPageOpen(false);
@@ -2776,7 +3049,7 @@ function App() {
                       window.location.hash = "profile";
                     }}
                   >
-                    View profile
+                    {profile ? "View profile" : profileDataLoading ? "Loading profile…" : "Open profile"}
                   </button>
                   <button type="button" className="logout-menu-action" onClick={handleLogout}>
                     Log out
@@ -2788,14 +3061,14 @@ function App() {
         </div>
       </header>
 
-      <main className={`main-content${!token ? " auth-main-content" : ""}`} id="home">
+      <main className={`main-content${!token ? " auth-main-content" : ""}${token && (workoutPageOpen || leaderboardPageOpen || squatCoachPageOpen) ? " workout-main-content" : ""}`} id="home">
         {viewedProfile ? (
           <section className="profile-page public-profile-page">
             <button type="button" className="profile-page-back" onClick={() => { setViewedProfile(null); window.location.hash = ""; }}>← Back to feed</button>
             <div className="profile-page-card">
               <div className="profile-page-header">
                 <div className="instagram-profile-avatar">
-                  {viewedProfile.profilePhotoUrl ? <img src={`http://localhost:8080${viewedProfile.profilePhotoUrl}`} alt={`${viewedProfile.username} profile`} /> : <span>{(viewedProfile.username || "P").charAt(0).toUpperCase()}</span>}
+                  {viewedProfile.profilePhotoUrl ? <img src={apiAssetUrl(viewedProfile.profilePhotoUrl)} alt={`${viewedProfile.username} profile`} /> : <span>{(viewedProfile.username || "P").charAt(0).toUpperCase()}</span>}
                 </div>
                 <div className="instagram-profile-details">
                   <div className="instagram-profile-name-row"><h1>{viewedProfile.username}</h1></div>
@@ -2823,9 +3096,9 @@ function App() {
                   aria-label={`View post by ${post.username}`}
                 >
                   {post.imageUrl ? (
-                    <img src={`http://localhost:8080${post.imageUrl}`} alt={post.content || `Post by ${post.username}`} />
+                    <img src={apiAssetUrl(post.imageUrl)} alt={post.content || `Post by ${post.username}`} />
                   ) : post.videoUrl ? (
-                    <video src={`http://localhost:8080${post.videoUrl}`} muted preload="metadata" playsInline aria-label={`Video post by ${post.username}`} />
+                    <video src={apiAssetUrl(post.videoUrl)} muted preload="metadata" playsInline aria-label={`Video post by ${post.username}`} />
                   ) : (
                     <p>{post.content}</p>
                   )}
@@ -2837,41 +3110,233 @@ function App() {
             {profilePosts.length > 0 && profilePostsLoadFailure && <div className="inline-error profile-posts-feedback" role="alert"><span>{profilePostsLoadFailure.message}</span><button type="button" onClick={() => loadProfilePosts(profilePostsLoadFailure.username, profilePostsLoadFailure.page, profilePostsLoadFailure.append)}>Retry</button></div>}
             {profilePostsHasMore && !profilePostsLoadFailure && <button type="button" className="pagination-control profile-pagination" onClick={() => loadProfilePosts(viewedProfile.username, profilePostsPage + 1, true)} disabled={profilePostsLoading}>{profilePostsLoading && <span className="loading-spinner" aria-hidden="true" />}{profilePostsLoading ? "Loading posts…" : "Load more posts"}</button>}
           </section>
-        ) : competitionPageOpen ? (
-          <section className="competition-page">
-            <button type="button" className="profile-page-back" onClick={() => { setCompetitionPageOpen(false); window.location.hash = ""; }}>← Back to feed</button>
-            <section className="competition-hub competition-page-hub" aria-label="Upcoming powerlifting competitions">
-              <header className="competition-hub-heading">
-                <div>
-                  <span className="competition-hub-kicker">POWERLIFTING · MEET CALENDAR</span>
-                  <h1>Competition news</h1>
-                  <p>Keep an eye on the meets ahead and plan your next training block.</p>
-                </div>
-                <span className="competition-hub-count">{String(POWERLIFTING_COMPETITIONS.length).padStart(2, "0")} EVENTS</span>
-              </header>
-              <div className="competition-hub-grid">
-                {POWERLIFTING_COMPETITIONS.map((competition, index) => (
-                  <article className="competition-feature-card" key={competition.title}>
-                    <div className="competition-feature-art">
-                      <span className="competition-date-badge">{competition.dateBadge}</span>
-                      <span className="competition-year-label">{competition.yearLabel}</span>
-                      <svg viewBox="0 0 160 72" aria-hidden="true" className="competition-barbell-art">
-                        <path d="M16 36h128M28 20v32M38 14v44M48 24v24M112 24v24M122 14v44M132 20v32" />
-                      </svg>
-                      <span className="competition-art-index">PM / {String(index + 1).padStart(2, "0")}</span>
-                    </div>
-                    <div className="competition-feature-body">
-                      <div className="competition-feature-status"><span className="competition-status-dot" />{competition.status}</div>
-                      <h2>{competition.title}</h2>
-                      <p className="competition-feature-date">{competition.date}</p>
-                      <p className="competition-feature-location">{competition.location}</p>
-                      <p className="competition-feature-detail">{competition.detail}</p>
-                      <a href={competition.url} target="_blank" rel="noreferrer">View official details <span aria-hidden="true">↗</span></a>
-                    </div>
-                  </article>
-                ))}
+        ) : token && squatCoachPageOpen ? (
+          <SquatCoachPage
+            onBack={() => { setSquatCoachPageOpen(false); window.location.hash = ""; }}
+            handleSquatCoachAnalyze={handleSquatCoachAnalyze}
+            squatCoachCameraView={squatCoachCameraView}
+            setSquatCoachCameraView={setSquatCoachCameraView}
+            squatCoachInputRef={squatCoachInputRef}
+            handleSquatCoachVideoChange={handleSquatCoachVideoChange}
+            squatCoachPreviewUrl={squatCoachPreviewUrl}
+            handleSquatCoachMetadata={handleSquatCoachMetadata}
+            squatCoachVideo={squatCoachVideo}
+            squatCoachDuration={squatCoachDuration}
+            clearSquatCoachVideo={clearSquatCoachVideo}
+            squatCoachError={squatCoachError}
+            squatCoachAnalyzing={squatCoachAnalyzing}
+            squatCoachResult={squatCoachResult}
+          />        ) : token && workoutPageOpen ? (
+          <section className="workout-tracker-page">
+            <button type="button" className="profile-page-back" onClick={() => { setWorkoutPageOpen(false); window.location.hash = ""; }}>← Back to feed</button>
+            <header className="workout-tracker-hero">
+              <div>
+                <span className="workout-kicker">POWERME TRAINING DESK</span>
+                <h1>Workout &amp; PR tracker</h1>
+                <p>Log every set, follow your estimated strength, and spot a new personal best as it happens.</p>
+              </div>
+              <span className="workout-hero-mark" aria-hidden="true">✳</span>
+            </header>
+
+            <div className="workout-overview-stats">
+              <article><span>TRAINING DAYS</span><strong>{workoutSummaryLoading ? "—" : Number(workoutSummary?.trainingDays || 0)}</strong><small>Days logged</small></article>
+              <article><span>SETS TRACKED</span><strong>{workoutSummaryLoading ? "—" : Number(workoutSummary?.totalSets || 0)}</strong><small>Squat · bench · deadlift</small></article>
+              <article><span>ALL TIME PRs</span><strong>{workoutSummaryLoading ? "—" : (workoutSummary?.personalRecords || []).length}</strong><small>By estimated 1RM</small></article>
+            </div>
+
+            {workoutSummaryError && <div className="inline-error workout-feedback" role="alert"><span>{workoutSummaryError}</span><button type="button" onClick={loadWorkoutSummary}>Retry summary</button></div>}
+            {workoutFormError && <div className="inline-error workout-feedback" role="alert"><span>{workoutFormError}</span><button type="button" onClick={() => setWorkoutFormError("")}>Dismiss</button></div>}
+            {workoutNotice && <div className={`workout-notice${workoutNotice.startsWith("New ") ? " is-pr" : ""}`} role="status"><span aria-hidden="true">{workoutNotice.startsWith("New ") ? "✦" : "✓"}</span>{workoutNotice}</div>}
+
+            <section className="workout-section workout-pr-section" aria-labelledby="workout-pr-heading">
+              <div className="workout-section-heading"><div><span className="workout-kicker">YOUR BEST LIFTS</span><h2 id="workout-pr-heading">Personal records</h2></div><span className="workout-section-note">Highest estimated 1RM</span></div>
+              <div className="workout-pr-grid">
+                {WORKOUT_LIFTS.map((lift) => {
+                  const record = (workoutSummary?.personalRecords || []).find((item) => item.lift === lift.id);
+                  return <article className="workout-pr-card" key={lift.id} style={{ "--lift-color": lift.color }}>
+                    <div className="workout-pr-card-heading"><span>{lift.label}</span><span aria-hidden="true">PR</span></div>
+                    <strong>{record ? `${Number(record.estimatedOneRepMaxKg).toFixed(1)} kg` : "— kg"}</strong>
+                    <small>{record ? `${Number(record.weightKg).toFixed(1)} kg × ${record.repetitions} · ${new Date(`${record.trainingDate}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}` : "Record your first set to start"}</small>
+                  </article>;
+                })}
               </div>
             </section>
+
+            <section className="workout-section workout-chart-section" aria-labelledby="workout-chart-heading">
+              <div className="workout-section-heading"><div><span className="workout-kicker">STRENGTH OVER TIME</span><h2 id="workout-chart-heading">Progress chart</h2></div><span className="workout-chart-unit">Estimated 1RM · kg</span></div>
+              {workoutSummaryLoading && !workoutSummary ? <p className="workout-summary-loading loading-state" role="status"><span className="loading-spinner" aria-hidden="true" />Loading your progress…</p> : <WorkoutProgressChart points={workoutSummary?.progress || []} />}
+            </section>
+
+            <section className="workout-section workout-month-section" aria-labelledby="workout-month-heading">
+              <div className="workout-section-heading"><div><span className="workout-kicker">MONTH OVER MONTH</span><h2 id="workout-month-heading">This month vs last month</h2></div><span className="workout-section-note">Best estimated 1RM</span></div>
+              <div className="workout-month-grid">
+                {WORKOUT_LIFTS.map((lift) => {
+                  const comparison = (workoutSummary?.monthlyComparison || []).find((item) => item.lift === lift.id);
+                  const current = Number(comparison?.currentMonthBestKg || 0);
+                  const previous = Number(comparison?.previousMonthBestKg || 0);
+                  const change = Number(comparison?.changeKg || 0);
+                  return <article className="workout-month-card" key={lift.id} style={{ "--lift-color": lift.color }}>
+                    <div className="workout-month-title"><i />{lift.label}</div>
+                    <div className="workout-month-values"><span><small>THIS MONTH</small><strong>{current ? `${current.toFixed(1)} kg` : "—"}</strong></span><span><small>LAST MONTH</small><strong>{previous ? `${previous.toFixed(1)} kg` : "—"}</strong></span></div>
+                    <div className={`workout-month-change${change > 0 ? " is-positive" : change < 0 ? " is-negative" : ""}`}>{current === 0 ? "No sets logged this month" : previous === 0 ? "New this month" : `${change > 0 ? "+" : ""}${change.toFixed(1)} kg · ${Number(comparison?.changePercent || 0) > 0 ? "+" : ""}${Number(comparison?.changePercent || 0).toFixed(1)}%`}</div>
+                  </article>;
+                })}
+              </div>
+            </section>
+
+            <section className="workout-log-layout" aria-label="Training log and history">
+              <div className="workout-section workout-entry-section">
+                <div className="workout-section-heading"><div><span className="workout-kicker">ADD A SET</span><h2>Training log</h2></div></div>
+                <form className="workout-entry-form" onSubmit={handleCreateWorkoutLog}>
+                  <label className="workout-field workout-field-lift">Lift<select value={workoutLift} onChange={(event) => setWorkoutLift(event.target.value)}>{WORKOUT_LIFTS.map((lift) => <option key={lift.id} value={lift.id}>{lift.label}</option>)}</select></label>
+                  <label className="workout-field">Training date<input type="date" value={workoutDate} max={new Date().toISOString().slice(0, 10)} onChange={(event) => setWorkoutDate(event.target.value)} required /></label>
+                  <div className="workout-field-grid">
+                    <label className="workout-field">Set number<input type="number" min="1" max="30" step="1" value={workoutSetNumber} onChange={(event) => setWorkoutSetNumber(event.target.value)} required /></label>
+                    <label className="workout-field">Repetitions<input type="number" min="1" max="50" step="1" value={workoutRepetitions} onChange={(event) => setWorkoutRepetitions(event.target.value)} required /></label>
+                  <label className="workout-field">Weight (kg)<input type="number" min="0.5" max="1000" step="0.5" value={workoutWeightKg} onChange={(event) => setWorkoutWeightKg(event.target.value)} placeholder="e.g. 100" required /></label>
+                    <label className="workout-field">RPE<select value={workoutRpe} onChange={(event) => setWorkoutRpe(event.target.value)}>{Array.from({ length: 19 }, (_, index) => (index + 2) / 2).map((value) => <option key={value} value={value}>{value.toFixed(1)}</option>)}</select></label>
+                  </div>
+                  <p className="workout-form-help">Estimated 1RM uses the Epley formula for rep sets; a single rep uses its actual weight. A new best estimate is automatically marked as a PR.</p>
+                  <button type="submit" className="primary-button workout-save-button" disabled={workoutSaving || !workoutWeightKg}>{workoutSaving ? <><span className="loading-spinner" aria-hidden="true" />Saving set…</> : "Save training set"}</button>
+                </form>
+              </div>
+
+              <div className="workout-section workout-history-section">
+                <div className="workout-section-heading"><div><span className="workout-kicker">RECENT WORK</span><h2>Training history</h2></div><span className="workout-section-note">One row per set</span></div>
+                {workoutHistoryLoading && workoutLogs.length === 0 ? <p className="workout-summary-loading loading-state" role="status"><span className="loading-spinner" aria-hidden="true" />Loading training history…</p>
+                  : workoutHistoryError && workoutLogs.length === 0 ? <div className="inline-error workout-feedback" role="alert"><span>{workoutHistoryError.message}</span><button type="button" onClick={() => loadWorkoutHistory(workoutHistoryError.page, workoutHistoryError.append)}>Retry</button></div>
+                    : workoutLogs.length === 0 ? <div className="workout-history-empty"><span aria-hidden="true">＋</span><strong>No sets logged yet</strong><p>Save your first set to build your training history.</p></div>
+                      : <>
+                        <div className="workout-log-table" role="table" aria-label="Training set history">
+                          <div className="workout-log-row workout-log-head" role="row"><span role="columnheader">DATE</span><span role="columnheader">LIFT / SET</span><span role="columnheader">LOAD × REPS</span><span role="columnheader">RPE</span><span role="columnheader">EST. 1RM</span></div>
+                          {workoutLogs.map((log) => <article className={`workout-log-row${log.personalRecord ? " is-pr" : ""}`} role="row" key={log.id}>
+                            <span className="workout-log-date" role="cell">{new Date(`${log.trainingDate}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+                            <span className="workout-log-lift" role="cell"><strong>{WORKOUT_LIFTS.find((lift) => lift.id === log.lift)?.label || log.lift}</strong><small>Set {log.setNumber}</small></span>
+                            <span className="workout-log-load" role="cell">{Number(log.weightKg).toFixed(1)} kg × {log.repetitions}</span>
+                            <span className="workout-log-rpe" role="cell">{Number(log.rpe).toFixed(1)}</span>
+                            <span className="workout-log-e1rm" role="cell">{Number(log.estimatedOneRepMaxKg).toFixed(1)} kg{log.personalRecord && <b>NEW PR</b>}</span>
+                          </article>)}
+                        </div>
+                        {workoutHistoryError && <div className="inline-error workout-feedback" role="alert"><span>{workoutHistoryError.message}</span><button type="button" onClick={() => loadWorkoutHistory(workoutHistoryError.page, workoutHistoryError.append)}>Retry</button></div>}
+                        {workoutHasMore && !workoutHistoryError && <button type="button" className="pagination-control workout-load-more" onClick={() => loadWorkoutHistory(workoutPage + 1, true)} disabled={workoutHistoryLoading}>{workoutHistoryLoading && <span className="loading-spinner" aria-hidden="true" />}{workoutHistoryLoading ? "Loading sets…" : "Load more sets"}</button>}
+                      </>}
+              </div>
+            </section>
+          </section>
+        ) : token && leaderboardPageOpen ? (
+          <section className="powerlifting-leaderboard-page">
+            <button type="button" className="profile-page-back" onClick={() => { setLeaderboardPageOpen(false); window.location.hash = ""; }}>← Back to feed</button>
+            <header className="leaderboard-hero">
+              <div>
+                <span className="workout-kicker">WORLDWIDE COMPETITION RESULTS</span>
+                <h1>Powerlifting leaderboard</h1>
+                <p>Search competition results from lifters around the world. Rankings come from OpenPowerlifting, including athletes who do not use PowerMe. DOTS gives the default ranking across bodyweight classes.</p>
+              </div>
+              <span className="leaderboard-hero-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M11 8h26v9a13 13 0 0 1-26 0V8ZM11 13H6v4a9 9 0 0 0 9 9m22-13h5v4a9 9 0 0 1-9 9M24 30v8m-9 3h18m-15-3h12"/><path d="M19 17h10"/></svg></span>
+            </header>
+
+            <section className="leaderboard-controls" aria-label="Leaderboard filters">
+              <div className="leaderboard-scope-toggle" role="group" aria-label="Choose leaderboard scope">
+                <button type="button" className={leaderboardScope === "WORLD" ? "is-active" : ""} aria-pressed={leaderboardScope === "WORLD"} onClick={() => { setLeaderboardScope("WORLD"); setLeaderboardCurrentPage(1); }}>World</button>
+                <button type="button" className={leaderboardScope === "COUNTRY" ? "is-active" : ""} aria-pressed={leaderboardScope === "COUNTRY"} onClick={() => { setLeaderboardScope("COUNTRY"); setLeaderboardCurrentPage(1); }}>Country</button>
+              </div>
+              <div className="leaderboard-lift-toggle" role="group" aria-label="Rank by lift">
+                {[{ id: "DOTS", label: "DOTS score" }, { id: "TOTAL", label: "SBD total" }, ...WORKOUT_LIFTS].map((lift) => (
+                  <button type="button" key={lift.id} className={leaderboardLift === lift.id ? "is-active" : ""} aria-pressed={leaderboardLift === lift.id} onClick={() => { setLeaderboardLift(lift.id); setLeaderboardCurrentPage(1); }}>{lift.label}</button>
+                ))}
+              </div>
+              {leaderboardScope === "COUNTRY" && <div className="leaderboard-country-picker">
+                <label htmlFor="leaderboard-country-search">Search country</label>
+                <input
+                  id="leaderboard-country-search"
+                  type="search"
+                  list="leaderboard-country-list"
+                  value={leaderboardCountryQuery}
+                  onChange={(event) => setLeaderboardCountryQuery(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === "Enter") handleSearchLeaderboardCountry(); }}
+                  placeholder="Type a country name (or source name, e.g. USA)"
+                  autoComplete="off"
+                />
+                <datalist id="leaderboard-country-list">
+                  {COUNTRY_CODE_OPTIONS.map((option) => <option key={option.iso} value={option.name}>{option.flag} {option.name}</option>)}
+                </datalist>
+                <button type="button" className="leaderboard-save-country" onClick={handleSearchLeaderboardCountry}>Search</button>
+                {leaderboardCountry && profile?.countryIso !== leaderboardCountry && <button type="button" className="leaderboard-save-country" onClick={handleSaveLeaderboardCountry} disabled={leaderboardCountrySaving}>
+                  {leaderboardCountrySaving ? <><span className="loading-spinner" aria-hidden="true" />Saving country…</> : "Set as my country"}
+                </button>}
+                {profile?.countryIso === leaderboardCountry && leaderboardCountry && <span className="leaderboard-country-saved">Your profile country</span>}
+              </div>}
+            </section>
+
+            {leaderboardNotice && <p className="leaderboard-notice" role="status">{leaderboardNotice}</p>}
+            {leaderboardError && <div className="inline-error leaderboard-feedback" role="alert"><span>{leaderboardError}</span><button type="button" onClick={loadPowerliftingLeaderboard}>Retry</button></div>}
+
+            <section className="leaderboard-table-card" aria-label={`${leaderboardScope === "WORLD" ? "World" : "Country"} powerlifting rankings`}>
+              <div className="leaderboard-table-heading">
+                <div>
+                  <span className="workout-kicker">{leaderboardScope === "WORLD" ? "WORLD RANKING" : `${leaderboardCountrySource?.toUpperCase() || "COUNTRY"} RANKING`}</span>
+                  <h2>{leaderboardLift === "DOTS" ? "DOTS score" : leaderboardLift === "TOTAL" ? "SBD total" : WORKOUT_LIFTS.find((lift) => lift.id === leaderboardLift)?.label} · Competition bests</h2>
+                  {leaderboardPagination && <small className="leaderboard-page-summary">Page {leaderboardPagination.current_page} of {leaderboardPagination.pages} · {Number(leaderboardPagination.items || 0).toLocaleString()} lifter results</small>}
+                </div>
+                <div className="leaderboard-heading-actions">
+                  {leaderboardFetchedAt && <small className="leaderboard-fetch-time">Fetched {new Date(leaderboardFetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</small>}
+                  <button type="button" className="leaderboard-refresh-button" onClick={loadPowerliftingLeaderboard} disabled={leaderboardLoading} aria-label="Refresh worldwide rankings" title="Refresh rankings">{leaderboardLoading ? <span className="loading-spinner" aria-hidden="true" /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3"/></svg>}</button>
+                </div>
+              </div>
+              {leaderboardScope === "COUNTRY" && !leaderboardCountrySource ? <div className="leaderboard-empty"><span aria-hidden="true">⌕</span><strong>Search a country to view its rankings</strong><p>Search any country name used in the competition archive. For example, the archive uses “USA” and also lists UK nations separately.</p></div>
+                : leaderboardLoading && leaderboardEntries.length === 0 ? <div className="loading-state leaderboard-empty" role="status"><span className="loading-spinner" aria-hidden="true" />Loading worldwide competition results…</div>
+                  : leaderboardEntries.length === 0 ? <div className="leaderboard-empty"><span aria-hidden="true">♜</span><strong>No competition results found</strong><p>Try another country spelling or switch back to the world rankings.</p></div>
+                    : <div className="leaderboard-list">
+                      <div className="leaderboard-row leaderboard-column-head"><span>RANK</span><span>ATHLETE</span><span>COUNTRY</span><span>EQUIPMENT</span><span>SQUAT</span><span>BENCH</span><span>DEADLIFT</span><span>{leaderboardLift === "DOTS" ? "DOTS SCORE" : leaderboardLift === "TOTAL" ? "SBD TOTAL" : `${leaderboardLift} RANK`}</span><span>MEET</span></div>
+                      {leaderboardEntries.map((entry, index) => {
+                        const rank = Number(entry.rank) || (leaderboardPagination?.from || 1) + index;
+                        const countryOption = COUNTRY_CODE_OPTIONS.find((option) => option.name.toLowerCase() === String(entry.country || "").toLowerCase() || getOpenPowerliftingCountryName(option.iso).toLowerCase() === String(entry.country || "").toLowerCase());
+                        const rankingValue = leaderboardLift === "TOTAL" ? entry.total : entry[leaderboardLift.toLowerCase()];
+                        return <article className={`leaderboard-row${rank === 1 ? " is-champion" : ""}`} key={`${entry.username || entry.name}-${rank}-${index}`}>
+                          <span className="leaderboard-rank"><b>{String(rank).padStart(2, "0")}</b>{rank === 1 && <small>CHAMPION</small>}</span>
+                          <span className="leaderboard-athlete"><span className="leaderboard-avatar">{String(entry.name || "P").trim().slice(0, 1).toUpperCase()}</span><span><strong>{entry.name || entry.username || "Powerlifter"}</strong><small>{entry.sex || ""}{entry.age ? ` · ${entry.age} yrs` : ""}{entry.weight_class_kg ? ` · ${entry.weight_class_kg}${entry.weight_class_over ? "+" : ""} kg class` : ""}</small></span></span>
+                          <span className="leaderboard-country">{countryOption ? `${countryOption.flag} ` : "🌐 "}{entry.country || "—"}</span>
+                          <span className="leaderboard-equipment">{entry.equipment || "—"}<small>{entry.federation || ""}</small></span>
+                          <span className="leaderboard-number">{Number(entry.squat || 0).toFixed(1)} <small>kg</small></span>
+                          <span className="leaderboard-number">{Number(entry.bench || 0).toFixed(1)} <small>kg</small></span>
+                          <span className="leaderboard-number">{Number(entry.deadlift || 0).toFixed(1)} <small>kg</small></span>
+                          <span className="leaderboard-score">{leaderboardLift === "DOTS" ? Number(entry.dots || 0).toFixed(2) : `${Number(entry.total || 0).toFixed(1)} kg`}{leaderboardLift !== "TOTAL" && leaderboardLift !== "DOTS" && <em>{Number(rankingValue || 0).toFixed(1)} kg rank</em>}</span>
+                          <span className="leaderboard-meet"><strong>{entry.meet_name || "Competition"}</strong><small>{entry.meet_date || ""}</small></span>
+                        </article>;
+                      })}
+                    </div>}
+              {leaderboardPagination?.pages > 1 && <nav className="leaderboard-pagination" aria-label="Leaderboard pages">
+                <button type="button" onClick={() => setLeaderboardCurrentPage((page) => Math.max(1, page - 1))} disabled={leaderboardCurrentPage <= 1 || leaderboardLoading}>← Previous</button>
+                <span>Page {leaderboardCurrentPage.toLocaleString()} / {Number(leaderboardPagination.pages).toLocaleString()}</span>
+                <button type="button" onClick={() => setLeaderboardCurrentPage((page) => Math.min(Number(leaderboardPagination.pages) || page + 1, page + 1))} disabled={leaderboardCurrentPage >= Number(leaderboardPagination.pages) || leaderboardLoading}>Next →</button>
+              </nav>}
+            </section>
+            <p className="leaderboard-footnote">Meet performances and rankings are from <a href="https://openpowerlifting.org/" target="_blank" rel="noreferrer">OpenPowerlifting</a> through the <a href="https://closepowerlifting.com/docs/api" target="_blank" rel="noreferrer">Close Powerlifting public API</a>. DOTS is the default for comparisons across bodyweight classes. This archive uses competition results; new results appear after the upstream archive refresh.</p>
+          </section>
+        ) : competitionPageOpen ? (
+          <CompetitionNewsPage
+            competitions={POWERLIFTING_COMPETITIONS}
+            onBack={() => { setCompetitionPageOpen(false); window.location.hash = ""; }}
+          />        ) : token && profilePageOpen && !profile ? (
+          <section className="profile-page profile-unavailable-page">
+            <button type="button" className="profile-page-back" onClick={() => { setProfilePageOpen(false); window.location.hash = ""; }}>← Back to feed</button>
+            <div className="profile-load-card">
+              <span className="profile-load-icon" aria-hidden="true">◎</span>
+              {profileDataLoading ? <>
+                <h1>Loading your profile</h1>
+                <p>Getting your profile details and posts…</p>
+                <span className="loading-spinner" role="status" aria-label="Loading profile" />
+              </> : <>
+                <h1>Your profile is temporarily unavailable</h1>
+                <p role="alert">{profileLoadError || "We could not load your profile right now."}</p>
+                <div className="profile-load-actions">
+                  {(profileLoadError.includes("session expired") || profileLoadError.includes("Log in again"))
+                    ? <button type="button" className="primary-button" onClick={handleLogout}>Go to login</button>
+                    : <button type="button" className="primary-button" onClick={() => setProfileReloadKey((current) => current + 1)}>Try again</button>}
+                  <button type="button" className="profile-load-secondary" onClick={() => { setProfilePageOpen(false); window.location.hash = ""; }}>Back to feed</button>
+                </div>
+              </>}
+            </div>
           </section>
         ) : profilePageOpen && profile ? (
           <section className="profile-page">
@@ -2900,7 +3365,7 @@ function App() {
                       {profile.profilePhotoUrl && (
                         <img
                           className="avatar-photo"
-                          src={`http://127.0.0.1:8080${profile.profilePhotoUrl}?v=${profilePhotoVersion}`}
+                          src={`${apiAssetUrl(profile.profilePhotoUrl)}?v=${profilePhotoVersion}`}
                           alt={`${profile.username} profile`}
                           onError={(event) => { event.currentTarget.style.display = "none"; }}
                         />
@@ -3031,12 +3496,12 @@ function App() {
                       >
                         {post.imageUrl ? (
                           <img
-                            src={`http://127.0.0.1:8080${post.imageUrl}`}
+                            src={apiAssetUrl(post.imageUrl)}
                             alt={post.content || `Post by ${post.username}`}
                           />
                         ) : post.videoUrl ? (
                           <video
-                            src={`http://localhost:8080${post.videoUrl}`}
+                            src={apiAssetUrl(post.videoUrl)}
                             muted
                             preload="metadata"
                             playsInline
@@ -3083,7 +3548,7 @@ function App() {
                   aria-label={`View ${author}'s ${authorStories.length > 1 ? `Vibes (${authorStories.length})` : "Vibe"}`}
                 >
                   <span className={`story-ring ${authorStories.every((story) => story.viewed || seenStoryIds.includes(story.id)) ? "story-ring-seen" : ""}`}>
-                    <span className="story-avatar-letter">{author.charAt(0).toUpperCase()}{authorStories[0].profilePhotoUrl && <img src={`http://localhost:8080${authorStories[0].profilePhotoUrl}`} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} />}</span>
+                    <span className="story-avatar-letter">{author.charAt(0).toUpperCase()}{authorStories[0].profilePhotoUrl && <img src={apiAssetUrl(authorStories[0].profilePhotoUrl)} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} />}</span>
                   </span>
                   <span className="story-name">{author}</span>
                 </button>
@@ -3154,14 +3619,16 @@ function App() {
                           OTP
                           <input type="text" name={`reset_otp_${authFormKey}`} value={resetOtp} onChange={(event) => setResetOtp(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="6-digit OTP" maxLength={6} pattern="[0-9]{6}" autoComplete="off" required />
                         </label>
+                        <div className="registration-otp-status"><span>{resetOtpExpiresSeconds > 0 ? `Code expires in ${Math.floor(resetOtpExpiresSeconds / 60)}:${String(resetOtpExpiresSeconds % 60).padStart(2, "0")}` : "Code expired. Request a new one."}</span></div>
+                        {otpDeliveryMessage && <p className={`otp-delivery-status is-${(otpDeliveryStatus || "sending").toLowerCase()}`} role="status">{otpDeliveryStatus === "SENDING" && <span className="loading-spinner" aria-hidden="true" />}{otpDeliveryMessage}</p>}
                         <label>
                           New password
                           <input type="password" name={`reset_password_${authFormKey}`} value={resetNewPassword} onChange={(event) => setResetNewPassword(event.target.value)} onFocus={() => setAuthInputsUnlocked(true)} readOnly={!authInputsUnlocked} placeholder="At least 8 characters" minLength={8} autoComplete="off" required />
                         </label>
-                        <button className="primary-button" type="submit" disabled={loginLoading}>
+                        <button className="primary-button" type="submit" disabled={loginLoading || resetOtpExpiresSeconds <= 0}>
                           {loginLoading ? "Resetting..." : "Reset password"}
                         </button>
-                        <button type="button" className="text-button" onClick={() => { setResetEmail(""); setResetOtp(""); setResetNewPassword(""); setResetStep("email"); setError(""); setMessage(""); }}>Use another email</button>
+                        <button type="button" className="text-button" onClick={() => { setResetEmail(""); setResetOtp(""); setResetOtpExpiresSeconds(0); setResetNewPassword(""); setResetStep("email"); setOtpDeliveryId(""); setOtpDeliveryStatus(""); setOtpDeliveryMessage(""); setError(""); setMessage(""); }}>Use another email</button>
                       </form>
                     </>
                   )
@@ -3276,6 +3743,7 @@ function App() {
                       <div className="registration-otp-status">
                         <span>{otpExpiresSeconds > 0 ? `Code expires in ${Math.floor(otpExpiresSeconds / 60)}:${String(otpExpiresSeconds % 60).padStart(2, "0")}` : "Code expired. Request a new one."}</span>
                       </div>
+                      {otpDeliveryMessage && <p className={`otp-delivery-status is-${(otpDeliveryStatus || "sending").toLowerCase()}`} role="status">{otpDeliveryStatus === "SENDING" && <span className="loading-spinner" aria-hidden="true" />}{otpDeliveryMessage}</p>}
                       <button className="primary-button" type="submit" disabled={loginLoading || otpExpiresSeconds <= 0}>
                         {loginLoading ? "Verifying..." : "Verify OTP"}
                       </button>
@@ -3343,127 +3811,20 @@ function App() {
             </div>
           ) : (
             <div className="post-list">
-              {posts.map((post) => {
-                const isLiking = likingPosts.includes(post.id);
-
-                return (
-                  <article className="post-card" key={post.id}>
-                    <div className="post-author-row">
-                      <div className="avatar">
-                        <span className="post-avatar-fallback">
-                          {(post.username || "P").charAt(0).toUpperCase()}
-                        </span>
-                        {post.profilePhotoUrl && (
-                          <img
-                            src={`http://localhost:8080${post.profilePhotoUrl}`}
-                            alt=""
-                            onError={(event) => { event.currentTarget.style.display = "none"; }}
-                          />
-                        )}
-                      </div>
-
-                      <div className="post-author">
-                        <button type="button" className="post-author-profile-link" disabled={!post.username} onClick={() => openPublicProfile(post.username)}>
-                          {post.username || "PowerMe member"}
-                        </button>
-                        <span>
-                          {post.createdAt
-                            ? new Date(post.createdAt).toLocaleString()
-                            : ""}
-                        </span>
-                      </div>
-
-                      {post.owned && (
-                        <div className="post-menu-wrap">
-                          <button
-                            type="button"
-                            className="post-menu-button"
-                            aria-label="Post options"
-                            aria-expanded={postMenuId === post.id}
-                            onClick={() =>
-                              setPostMenuId((current) =>
-                                current === post.id ? null : post.id
-                              )
-                            }
-                          >
-                            ⋯
-                          </button>
-                          {postMenuId === post.id && (
-                            <div className="post-menu-dropdown">
-                              <button
-                                type="button"
-                                disabled={deletingPosts.includes(post.id)}
-                                onClick={() => handleDeletePost(post.id)}
-                              >
-                                {deletingPosts.includes(post.id)
-                                  ? "Deleting..."
-                                  : "Delete post"}
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {post.content && (
-                      <p className="post-content">{post.content}</p>
-                    )}
-
-                    {post.imageUrl && (
-                      <div className="post-image-frame">
-                        <img
-                          className="post-image"
-                          src={`http://127.0.0.1:8080${post.imageUrl}`}
-                          alt={`Post by ${post.username || "PowerMe member"}`}
-                        />
-                      </div>
-                    )}
-
-                    {post.videoUrl && (
-                      <div className="post-video-frame">
-                        <video
-                          src={`http://localhost:8080${post.videoUrl}`}
-                          controls
-                          playsInline
-                          preload="metadata"
-                          aria-label={`Video post by ${post.username || "PowerMe member"}`}
-                        />
-                      </div>
-                    )}
-
-                    <div className="post-actions">
-                      <button
-                        type="button"
-                        className={`like-button ${post.liked ? "is-liked" : ""}`}
-                        onClick={() => handleToggleLike(post)}
-                        disabled={isLiking}
-                        aria-pressed={Boolean(post.liked)}
-                        aria-label={
-                          post.liked
-                            ? `Unlike post by ${post.username}`
-                            : `Like post by ${post.username}`
-                        }
-                      >
-                        <span className="heart-icon" aria-hidden="true">
-                          {post.liked ? "♥" : "♡"}
-                        </span>
-                      </button>
-                      <span className="action-count" aria-label={`${Number(post.likeCount || 0)} likes`}>{Number(post.likeCount || 0)}</span>
-
-                      <button
-                        type="button"
-                        className="comment-action-button"
-                        onClick={() => openPostComments(post)}
-                        aria-label={`Comment on post by ${post.username}`}
-                      >
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.2A7.5 7.5 0 1 1 20 11.5Z"/></svg>
-                      </button>
-                      <span className="action-count" aria-label={`${Number(post.commentCount || 0)} comments`}>{Number(post.commentCount || 0)}</span>
-                    </div>
-
-                  </article>
-                );
-              })}
+              {posts.map((post) => (
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  isLiking={likingPosts.includes(post.id)}
+                  isMenuOpen={postMenuId === post.id}
+                  isDeleting={deletingPosts.includes(post.id)}
+                  onOpenProfile={openPublicProfile}
+                  onToggleMenu={() => setPostMenuId((current) => current === post.id ? null : post.id)}
+                  onDelete={() => handleDeletePost(post.id)}
+                  onLike={() => handleToggleLike(post)}
+                  onOpenComments={() => openPostComments(post)}
+                />
+              ))}
             </div>
           )}
           {!loading && posts.length > 0 && postsLoadFailure && <div className="inline-error feed-load-error" role="alert"><span>{postsLoadFailure.message}</span><button type="button" onClick={() => loadPosts(postsLoadFailure.page, postsLoadFailure.append)}>Retry</button></div>}
@@ -3472,6 +3833,18 @@ function App() {
                 </>
         )}
       </main>
+      {token && <button type="button" className="workout-tracker-nav" onClick={openWorkoutTracker} aria-current={workoutPageOpen ? "page" : undefined}>
+        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 10v8M8 7v14M20 7v14M24 10v8M8 14h12M4 14h4m12 0h4" /></svg>
+        <span>Workout &amp; PR tracker</span>
+      </button>}
+      {token && <button type="button" className="leaderboard-nav" onClick={openLeaderboardPage} aria-current={leaderboardPageOpen ? "page" : undefined}>
+        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M7 4h14v5a7 7 0 0 1-14 0V4ZM7 7H4v2a5 5 0 0 0 5 5m12-7h3v2a5 5 0 0 1-5 5m-5 1v5m-5 3h10m-8-3h6" /><path d="M10 8h8" /></svg>
+        <span>Powerlifting leaderboard</span>
+      </button>}
+      {token && <button type="button" className="squat-coach-nav" onClick={openSquatCoach} aria-current={squatCoachPageOpen ? "page" : undefined}>
+        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 11h18M8 11v4m12-4v4M6 16h16m-12 0 2 5m4-5-2 5m-4 0 4 2 4-2m-8 0-2 4m12-4 2 4M11 6v5m6-5v5"/></svg>
+        <span>Squat technique AI</span>
+      </button>}
       {token && <div className="side-action-stack">
         <button
           type="button"
@@ -3680,76 +4053,44 @@ function App() {
         </div>
       )}
 
-      {token && messagesPanelOpen && <div className="messages-dialog-backdrop" role="dialog" aria-modal="true" aria-label="Messages" onMouseDown={(event) => { if (event.target === event.currentTarget) setMessagesPanelOpen(false); }}>
-        <section className="messages-dialog">
-          <header className="messages-dialog-header">
-            {activeConversation ? <button type="button" className="messages-back-button" onClick={() => { setActiveConversation(null); setConversationMessages([]); loadMessageConversations(); }} aria-label="Back to conversations">←</button> : <span className="messages-header-spacer" />}
-            <div className="messages-header-title">
-              <h2>{activeConversation?.username || "Messages"}</h2>
-              {activeConversation && <small className={`message-presence ${peerPresence.online ? "is-online" : ""}`}>
-                <span aria-hidden="true" />
-                {peerPresence.typing ? "Typing…" : peerPresence.online ? "Online" : activeConversation.fullName || "Offline"}
-              </small>}
-              {activeConversation && callStarting && <small className="call-setup-status" role="status"><span className="loading-spinner" aria-hidden="true" />Starting voice call…</small>}
-              {activeConversation && callError && !activeCall && <small className="message-call-error" role="alert">{callError}</small>}
-            </div>
-            <div className="messages-header-actions">
-              {activeConversation && <button type="button" className="voice-call-button" onClick={startVoiceCall} disabled={Boolean(activeCall) || callStarting} aria-label={callStarting ? "Starting voice call" : "Start voice call"} title={callStarting ? "Starting voice call" : "Voice call"}>☎</button>}
-              <button type="button" onClick={() => setMessagesPanelOpen(false)} aria-label="Close messages">×</button>
-            </div>
-          </header>
-          <div className={`messages-layout ${activeConversation ? "conversation-open" : ""}`}>
-            <aside className="message-inbox" aria-label="Conversations">
-              {messageConversationsLoading && messageConversations.length === 0 ? <p className="messages-placeholder loading-state" role="status"><span className="loading-spinner" aria-hidden="true" />Loading conversations…</p> : messageConversations.length ? <>
-                {messageConversations.map((conversation) => (
-                <button key={conversation.userId} type="button" className={`message-conversation-item ${activeConversation?.userId === conversation.userId ? "is-active" : ""}`} onClick={() => openDirectConversation({ id: conversation.userId, username: conversation.username, fullName: conversation.fullName, profilePhotoUrl: conversation.profilePhotoUrl })}>
-                  <span className="message-avatar">{conversation.profilePhotoUrl ? <img src={`http://localhost:8080${conversation.profilePhotoUrl}`} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : (conversation.username || "P").charAt(0).toUpperCase()}</span>
-                  <span className="message-conversation-copy"><strong>{conversation.username}</strong><small>{conversation.latestMessage}</small></span>
-                  {conversation.unreadCount > 0 && <span className="message-unread-count">{conversation.unreadCount}</span>}
-                </button>
-                ))}
-                {conversationListFailure && <div className="inline-error message-error-panel" role="alert"><span>{conversationListFailure.message}</span><button type="button" onClick={() => loadMessageConversations(conversationListFailure.page, conversationListFailure.append)}>Retry</button></div>}
-                {conversationsHasMore && !conversationListFailure && <button type="button" className="pagination-control message-pagination" onClick={() => loadMessageConversations(conversationsPage + 1, true)} disabled={conversationsLoadingMore}>{conversationsLoadingMore && <span className="loading-spinner" aria-hidden="true" />}{conversationsLoadingMore ? "Loading conversations…" : "Load more conversations"}</button>}
-              </> : conversationListFailure ? <div className="inline-error message-error-panel" role="alert"><span>{conversationListFailure.message}</span><button type="button" onClick={() => loadMessageConversations(conversationListFailure.page, conversationListFailure.append)}>Retry</button></div> : <p className="messages-placeholder">No conversations yet. Open a profile and send a message to start one.</p>}
-            </aside>
-            <section className="message-thread" aria-label="Conversation">
-              {!activeConversation ? <div className="message-thread-empty"><span aria-hidden="true">✉</span><strong>Your messages</strong><p>Choose a conversation or send a message from someone’s profile.</p>{directMessageError && <p className="messages-error">{directMessageError}</p>}</div> : <>
-                <div className="message-thread-list">
-                  {directMessageError && <p className="messages-error" role="alert">{directMessageError}</p>}
-                  {conversationLoadFailure && <div className="inline-error message-error-panel" role="alert"><span>{conversationLoadFailure.message}</span><button type="button" onClick={() => loadConversationMessages(activeConversation.userId, conversationLoadFailure.page, conversationLoadFailure.appendOlder)}>Retry</button></div>}
-                  {conversationHasOlder && !conversationLoadFailure && <button type="button" className="pagination-control message-pagination older-messages-control" onClick={loadOlderConversationMessages} disabled={conversationOlderLoading}>{conversationOlderLoading && <span className="loading-spinner" aria-hidden="true" />}{conversationOlderLoading ? "Loading older messages…" : "Load older messages"}</button>}
-                  {conversationLoading ? <p className="messages-placeholder loading-state" role="status"><span className="loading-spinner" aria-hidden="true" />Loading messages…</p> : conversationMessages.length ? conversationMessages.map((directMessage) => {
-                    const isMine = directMessage.senderId === profile?.id || directMessage.senderUsername === profile?.username;
-                    return <article key={directMessage.id} className={`chat-message ${isMine ? "is-mine" : "is-theirs"}`}>
-                      <p>{directMessage.content}</p>
-                      <time>{new Date(directMessage.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
-                    </article>;
-                  }) : conversationLoadFailure ? null : <p className="messages-placeholder">Start the conversation with {activeConversation.username}.</p>}
-                </div>
-                <form className="message-compose" onSubmit={handleSendDirectMessage}>
-                  <input type="text" value={directMessageDraft} onChange={(event) => handleMessageDraftChange(event.target.value)} placeholder="Write a message…" maxLength={2000} required aria-label="Write a message" />
-                  <button
-                    type="submit"
-                    disabled={messageSending || !directMessageDraft.trim()}
-                    aria-label={messageSending ? "Sending message" : "Send message"}
-                    title={messageSending ? "Sending message" : "Send message"}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="m22 2-7 20-4-9-9-4Z" />
-                      <path d="M22 2 11 13" />
-                    </svg>
-                  </button>
-                </form>
-              </>}
-            </section>
-          </div>
-        </section>
-      </div>}
-
+      <MessagesDialog
+        isOpen={Boolean(token && messagesPanelOpen)}
+        closeMessages={() => setMessagesPanelOpen(false)}
+        activeConversation={activeConversation}
+        setActiveConversation={setActiveConversation}
+        setConversationMessages={setConversationMessages}
+        loadMessageConversations={loadMessageConversations}
+        peerPresence={peerPresence}
+        callStarting={callStarting}
+        callError={callError}
+        activeCall={activeCall}
+        startVoiceCall={startVoiceCall}
+        messageConversationsLoading={messageConversationsLoading}
+        messageConversations={messageConversations}
+        openDirectConversation={openDirectConversation}
+        conversationListFailure={conversationListFailure}
+        conversationsHasMore={conversationsHasMore}
+        conversationsPage={conversationsPage}
+        conversationsLoadingMore={conversationsLoadingMore}
+        directMessageError={directMessageError}
+        conversationLoadFailure={conversationLoadFailure}
+        loadConversationMessages={loadConversationMessages}
+        conversationHasOlder={conversationHasOlder}
+        conversationTotalMessages={conversationTotalMessages}
+        conversationMessages={conversationMessages}
+        conversationOlderLoading={conversationOlderLoading}
+        loadOlderConversationMessages={loadOlderConversationMessages}
+        conversationLoading={conversationLoading}
+        profile={profile}
+        handleSendDirectMessage={handleSendDirectMessage}
+        directMessageDraft={directMessageDraft}
+        handleMessageDraftChange={handleMessageDraftChange}
+        messageSending={messageSending}
+      />
       {token && incomingCall && (
         <div className="voice-call-backdrop" role="dialog" aria-modal="true" aria-label="Incoming voice call">
           <section className="voice-call-dialog incoming-voice-call">
-            <span className="voice-call-pulse" aria-hidden="true">☎</span>
+            <span className="voice-call-pulse" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 5.2 2 2 0 0 1 4.1 3h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.7a2 2 0 0 1-.5 2.1L8 10.7a16 16 0 0 0 5.3 5.3l1.2-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.5 2.7.6a2 2 0 0 1 1.7 2Z"/><path d="M14.4 4.2a5.7 5.7 0 0 1 5.4 5.4M14.4 1a8.9 8.9 0 0 1 8.6 8.6"/></svg></span>
             <span className="voice-call-kicker">INCOMING VOICE CALL</span>
             <h2>{incomingCall.senderUsername}</h2>
             <p>{callStarting ? "Connecting your microphone…" : "PowerMe member is calling you."}</p>
@@ -3788,7 +4129,7 @@ function App() {
       )}
       <audio ref={callRemoteAudioRef} autoPlay playsInline className="voice-call-audio" />
 
-      {token && !profilePageOpen && !competitionPageOpen && !viewedProfile && (
+      {token && !profilePageOpen && !competitionPageOpen && !workoutPageOpen && !leaderboardPageOpen && !viewedProfile && (
         <button
           type="button"
           className="bottom-create-post-button"
@@ -3799,184 +4140,33 @@ function App() {
         </button>
       )}
 
-      {postModalOpen && (
-        <div
-          className="post-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Create a post or video"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closePostComposer();
-          }}
-        >
-          <section className="create-post-modal">
-            <div className="create-post-modal-header">
-              {composerMode !== "choose" && <button type="button" className="create-post-modal-back" onClick={() => setComposerMode("choose")}>Back</button>}
-              <h2>{composerMode === "choose" ? "Create" : composerMode === "post" ? "Create post" : "Create video"}</h2>
-              <button
-                type="button"
-                className="create-post-modal-close"
-                onClick={closePostComposer}
-                aria-label="Close"
-              >
-                ×
-              </button>
-            </div>
-
-            {composerMode === "choose" ? (
-              <div className="composer-choice-grid">
-                <button type="button" className="composer-choice-card" onClick={() => setComposerMode("post")}>
-                  <span className="composer-choice-badge">PHOTO</span>
-                  <strong>Post</strong>
-                  <small>Share a photo with your community.</small>
-                </button>
-                <button type="button" className="composer-choice-card" onClick={() => setComposerMode("video")}>
-                  <span className="composer-choice-badge">VIDEO</span>
-                  <strong>Video</strong>
-                  <small>Share an MP4 clip up to 20 seconds.</small>
-                </button>
-              </div>
-            ) : composerMode === "post" ? (
-            <form onSubmit={handleCreatePost}>
-              <input
-                id="modal-post-photo-input"
-                className="hidden-file-input"
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                onChange={handleChoosePostPhoto}
-              />
-
-              {photoPreview ? (
-                <div className="modal-photo-preview">
-                  <div className="media-preview-heading"><span>POST PREVIEW</span><strong>Review your photo before posting</strong></div>
-                  <img src={photoPreview} alt="Selected photo preview before posting" onLoad={() => setPhotoPreviewReady(true)} onError={() => { setPhotoPreviewReady(false); setError("This photo could not be previewed. Choose another image."); }} />
-                  <p className={`media-preview-status${photoPreviewReady ? " is-ready" : ""}`} role="status">{photoPreviewReady ? `Ready to post · ${photo?.name || "Selected photo"}` : <><span className="loading-spinner" aria-hidden="true" />Preparing photo preview…</>}</p>
-                  <textarea
-                    className="post-caption-input"
-                    value={content}
-                    onChange={(event) => setContent(event.target.value)}
-                    placeholder="Write a caption... (optional)"
-                    rows={3}
-                    maxLength={2000}
-                  />
-                </div>
-              ) : (
-                <label className="modal-photo-picker" htmlFor="modal-post-photo-input">
-                  <span className="modal-photo-plus">+</span>
-                  <strong>Select photo</strong>
-                </label>
-              )}
-
-              <div className="create-post-modal-actions">
-                {photoPreview && (
-                  <label className="change-photo-button" htmlFor="modal-post-photo-input">
-                    Change photo
-                  </label>
-                )}
-                <button
-                  type="submit"
-                  className="primary-button"
-                  disabled={publishing || !photo || !photoPreviewReady}
-                >
-                  {publishing ? "Posting..." : "Post photo"}
-                </button>
-              </div>
-            </form>
-            ) : (
-              <form onSubmit={handleCreateVideo}>
-                <input
-                  id="modal-post-video-input"
-                  className="hidden-file-input"
-                  type="file"
-                  accept="video/mp4,.mp4"
-                  onChange={(event) => {
-                    const selected = event.target.files?.[0] || null;
-                    event.target.value = "";
-                    if (videoPreview) URL.revokeObjectURL(videoPreview);
-                    setVideoFile(selected);
-                    setVideoDurationSeconds(null);
-                    setVideoDimensions(null);
-                    setVideoPreview(selected ? URL.createObjectURL(selected) : "");
-                    setPostVideoPreviewError("");
-                    setError("");
-                  }}
-                />
-
-                {videoPreview ? (
-                  <div className="modal-video-preview">
-                    <div className="media-preview-heading"><span>VIDEO PREVIEW</span><strong>Review your video before posting</strong></div>
-                    <video
-                      src={videoPreview}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      onLoadedMetadata={(event) => {
-                        const video = event.currentTarget;
-                        const duration = video.duration;
-                        setVideoDurationSeconds(Number.isFinite(duration) ? duration : null);
-                        setVideoDimensions(video.videoWidth > 0 && video.videoHeight > 0
-                          ? { width: video.videoWidth, height: video.videoHeight }
-                          : null);
-                      }}
-                      onError={() => {
-                        setVideoDurationSeconds(null);
-                        setVideoDimensions(null);
-                        setPostVideoPreviewError("This MP4 video could not be previewed. Choose another video.");
-                      }}
-                    />
-                    {postVideoPreviewError && <p className="media-preview-error" role="alert">{postVideoPreviewError}</p>}
-                    {videoFile && !postVideoPreviewError && <p className="media-preview-status is-ready" role="status">Previewing · {videoFile.name}</p>}
-                    <p className={`video-duration-status ${videoDurationSeconds > MAX_POST_VIDEO_DURATION_SECONDS ? "is-too-long" : ""}`}>
-                      {videoDurationSeconds === null
-                        ? "Reading video duration..."
-                        : videoDurationSeconds > MAX_POST_VIDEO_DURATION_SECONDS
-                          ? `This video is ${videoDurationSeconds.toFixed(1)}s. Choose one that is 20 seconds or shorter.`
-                          : `Video length: ${videoDurationSeconds.toFixed(1)}s / maximum 20s`}
-                    </p>
-                    <p className={`video-duration-status ${videoDimensions && !isSupportedPostVideoSize(videoDimensions.width, videoDimensions.height) ? "is-too-long" : ""}`}>
-                      {videoDimensions
-                        ? isSupportedPostVideoSize(videoDimensions.width, videoDimensions.height)
-                          ? `Resolution: ${videoDimensions.width}x${videoDimensions.height}`
-                          : `Resolution ${videoDimensions.width}x${videoDimensions.height} is not supported. Use 1080x1920 or 1080x1350.`
-                        : "Reading video dimensions..."}
-                    </p>
-                    <textarea
-                      className="post-caption-input"
-                      value={content}
-                      onChange={(event) => setContent(event.target.value)}
-                      placeholder="Write a caption... (optional)"
-                      rows={3}
-                      maxLength={2000}
-                    />
-                  </div>
-                ) : (
-                  <label className="modal-video-picker" htmlFor="modal-post-video-input">
-                    <span className="modal-video-play" aria-hidden="true">MP4</span>
-                    <strong>Select MP4 video</strong>
-                    <small>H.264 MP4 · AAC 44.1 kHz · 30 fps minimum · 1080x1920 or 1080x1350 · maximum 20 seconds / 50 MB</small>
-                  </label>
-                )}
-
-                <div className="create-post-modal-actions">
-                  {videoPreview && (
-                    <label className="change-photo-button" htmlFor="modal-post-video-input">
-                      Change video
-                    </label>
-                  )}
-                  <button
-                    type="submit"
-                    className="primary-button"
-                    disabled={publishing || !videoFile || Boolean(postVideoPreviewError) || !Number.isFinite(videoDurationSeconds) || videoDurationSeconds > MAX_POST_VIDEO_DURATION_SECONDS || !videoDimensions || !isSupportedPostVideoSize(videoDimensions.width, videoDimensions.height)}
-                  >
-                    {publishing ? "Uploading..." : "Post video"}
-                  </button>
-                </div>
-              </form>
-            )}
-          </section>
-        </div>
-      )}
-
+      <PostComposerModal
+        isOpen={postModalOpen}
+        closePostComposer={closePostComposer}
+        composerMode={composerMode}
+        setComposerMode={setComposerMode}
+        handleCreatePost={handleCreatePost}
+        handleChoosePostPhoto={handleChoosePostPhoto}
+        photoPreview={photoPreview}
+        photoPreviewReady={photoPreviewReady}
+        setPhotoPreviewReady={setPhotoPreviewReady}
+        setError={setError}
+        photo={photo}
+        content={content}
+        setContent={setContent}
+        publishing={publishing}
+        videoPreview={videoPreview}
+        setVideoPreview={setVideoPreview}
+        setVideoFile={setVideoFile}
+        setVideoDurationSeconds={setVideoDurationSeconds}
+        setVideoDimensions={setVideoDimensions}
+        setPostVideoPreviewError={setPostVideoPreviewError}
+        videoFile={videoFile}
+        postVideoPreviewError={postVideoPreviewError}
+        videoDurationSeconds={videoDurationSeconds}
+        videoDimensions={videoDimensions}
+        handleCreateVideo={handleCreateVideo}
+      />
       {storyVideoDraft && (
         <div className="story-video-backdrop" role="dialog" aria-modal="true" aria-labelledby="story-video-title">
           <section className="story-video-modal">
@@ -4097,239 +4287,50 @@ function App() {
         </div>
       )}
 
-      {storyViewer && (() => {
-        const orderedStories = getOrderedStories(stories);
-        const currentOrderedIndex = orderedStories.findIndex((story) => story.id === storyViewer.id);
-        const currentAuthorStories = getStoriesForAuthor(stories, storyViewer.username);
-        const currentAuthorIndex = currentAuthorStories.findIndex((story) => story.id === storyViewer.id);
-        return (
-        <div
-          className="story-viewer-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${storyViewer.username}'s Vibe`}
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeStoryViewer();
-          }}
-        >
-          <section
-            className="story-viewer"
-            onMouseDown={(event) => {
-              if (storyMenuOpen && !event.target.closest(".story-menu-wrap")) {
-                setStoryMenuOpen(false);
-              }
-            }}
-          >
-            {currentAuthorStories.length > 0 && (
-              <div className="story-progress-bars" aria-label="Vibe segments">
-                {currentAuthorStories.map((segment, segmentIndex) => (
-                  <button
-                    key={segment.id}
-                    type="button"
-                    className={`story-progress-segment ${segmentIndex < currentAuthorIndex ? "is-done" : ""} ${segmentIndex === currentAuthorIndex ? "is-active" : ""}`}
-                    onClick={() => openStoryViewer(segment)}
-                    aria-label={`View Vibe ${segmentIndex + 1} of ${currentAuthorStories.length}`}
-                  />
-                ))}
-              </div>
-            )}
-            <div className="story-viewer-topbar">
-              <strong>{storyViewer.username}</strong>
-              <span>{new Date(storyViewer.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
-              {currentAuthorStories.length > 1 && (
-                <span className="story-counter">{currentAuthorIndex + 1} / {currentAuthorStories.length}</span>
-              )}
-              <div className="story-viewer-topbar-actions">
-                {isStoryOwned(storyViewer) && (
-                  <div className="story-menu-wrap">
-                    <button
-                      type="button"
-                      className="story-menu-button"
-                      aria-label="Vibe options"
-                      aria-expanded={storyMenuOpen}
-                      onClick={() => setStoryMenuOpen((current) => !current)}
-                    >
-                      ⋯
-                    </button>
-                    {storyMenuOpen && (
-                      <div className="story-menu-dropdown">
-                        <button
-                          type="button"
-                          disabled={deletingStories.includes(storyViewer.id)}
-                          onClick={() => handleDeleteStory(storyViewer.id)}
-                        >
-                          {deletingStories.includes(storyViewer.id) ? "Deleting..." : "Delete Vibe"}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="story-close-button"
-                  onClick={closeStoryViewer}
-                  aria-label="Close Vibe"
-                >
-                  ×
-                </button>
-              </div>
-            </div>
-            {storyViewer.videoUrl ? (
-              <video src={`http://localhost:8080${storyViewer.videoUrl}`} controls autoPlay playsInline />
-            ) : (
-              <img src={`http://localhost:8080${storyViewer.imageUrl}`} alt={`Vibe by ${storyViewer.username}`} />
-            )}
-            <div className="story-viewer-controls">
-              <button
-                type="button"
-                onClick={() => {
-                  if (currentOrderedIndex > 0) openStoryViewer(orderedStories[currentOrderedIndex - 1]);
-                }}
-                disabled={currentOrderedIndex <= 0}
-                aria-label="Previous Vibe"
-              >‹</button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (currentOrderedIndex >= 0 && currentOrderedIndex < orderedStories.length - 1) {
-                    openStoryViewer(orderedStories[currentOrderedIndex + 1]);
-                  }
-                }}
-                disabled={currentOrderedIndex < 0 || currentOrderedIndex >= orderedStories.length - 1}
-                aria-label="Next Vibe"
-              >›</button>
-            </div>
-            <div className="story-viewer-footer">
-              <button
-                type="button"
-                className={`story-like-button ${storyViewer.liked ? "is-liked" : ""}`}
-                onClick={() => handleToggleStoryLike(storyViewer)}
-                disabled={likingStories.includes(storyViewer.id)}
-                aria-pressed={Boolean(storyViewer.liked)}
-                aria-label={storyViewer.liked ? `Unlike Vibe by ${storyViewer.username}` : `Like Vibe by ${storyViewer.username}`}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z" />
-                </svg>
-                <span>{Number(storyViewer.likeCount || 0)}</span>
-              </button>
-              {isStoryOwned(storyViewer) && (
-                <button
-                  type="button"
-                  className="story-viewers-trigger"
-                  onClick={() => openStoryViewers(storyViewer.id)}
-                  aria-label="See who watched this Vibe"
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                  <span>
-                    {Number(storyViewer.viewCount || 0)}{" "}
-                    {Number(storyViewer.viewCount || 0) === 1 ? "view" : "views"}
-                  </span>
-                </button>
-              )}
-            </div>
-            {storyViewersOpen && (
-              <div
-                className="story-viewers-backdrop"
-                onMouseDown={(event) => {
-                  if (event.target === event.currentTarget) setStoryViewersOpen(false);
-                }}
-              >
-                <div className="story-viewers-sheet" role="region" aria-label="Vibe viewers">
-                  <div className="story-viewers-header">
-                    <strong>Watched by ({storyViewers.length})</strong>
-                    <button
-                      type="button"
-                      onClick={() => setStoryViewersOpen(false)}
-                      aria-label="Close viewers list"
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <div className="story-viewers-list">
-                    {storyViewersLoading ? (
-                      <p className="story-viewers-empty">Loading…</p>
-                    ) : storyViewersError ? (
-                      <p className="story-viewers-empty">{storyViewersError}</p>
-                    ) : storyViewers.length ? (
-                      storyViewers.map((viewer) => (
-                        <button
-                          key={viewer.id}
-                          type="button"
-                          className="story-viewer-person"
-                          onClick={() => {
-                            closeStoryViewer();
-                            openPublicProfile(viewer.username);
-                          }}
-                        >
-                          <span className="search-result-avatar">
-                            {(viewer.username || "P").charAt(0).toUpperCase()}
-                            {viewer.profilePhotoUrl && (
-                              <img
-                                src={`http://localhost:8080${viewer.profilePhotoUrl}`}
-                                alt=""
-                                onError={(event) => { event.currentTarget.style.display = "none"; }}
-                              />
-                            )}
-                          </span>
-                          <span className="story-viewer-person-info">
-                            <strong>{viewer.username}</strong>
-                            {viewer.fullName && <small>{viewer.fullName}</small>}
-                          </span>
-                          <span className="story-viewer-time">
-                            {viewer.viewedAt
-                              ? new Date(viewer.viewedAt).toLocaleTimeString([], {
-                                  hour: "numeric",
-                                  minute: "2-digit",
-                                })
-                              : ""}
-                          </span>
-                        </button>
-                      ))
-                    ) : (
-                      <p className="story-viewers-empty">No one has watched this Vibe yet.</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-          </section>
-        </div>
-        );
-      })()}
-
-      {commentPost && (
-        <div className="comment-dialog-backdrop" role="dialog" aria-modal="true" aria-label={`Comments on ${commentPost.username}'s post`}
-          onMouseDown={(event) => { if (event.target === event.currentTarget) setCommentPost(null); }}>
-          <section className="comment-dialog">
-            <div className="comment-dialog-header"><strong>Comments</strong><button type="button" onClick={() => setCommentPost(null)} aria-label="Close comments">×</button></div>
-            <div className="comment-dialog-post"><strong>{commentPost.username}</strong>{commentPost.content && <p>{commentPost.content}</p>}</div>
-            <div className="comment-dialog-list">
-              {commentPagesByPost[commentPost.id]?.hasMore && !commentPagesByPost[commentPost.id]?.error && <button type="button" className="pagination-control comment-pagination" onClick={() => loadOlderComments(commentPost.id)} disabled={commentPagesByPost[commentPost.id]?.loading}>{commentPagesByPost[commentPost.id]?.loading && <span className="loading-spinner" aria-hidden="true" />}{commentPagesByPost[commentPost.id]?.loading ? "Loading older comments…" : "Load older comments"}</button>}
-              {commentPagesByPost[commentPost.id]?.loading && !(commentsByPost[commentPost.id] || []).length ? <p className="no-comments loading-state" role="status"><span className="loading-spinner" aria-hidden="true" />Loading comments…</p> : (commentsByPost[commentPost.id] || []).length ? (commentsByPost[commentPost.id] || []).map((comment) => (
-                <div className="comment-item" key={comment.id}><strong>{comment.username}</strong><span>{comment.createdAt ? new Date(comment.createdAt).toLocaleString() : ""}</span><p>{comment.content}</p></div>
-              )) : commentPagesByPost[commentPost.id]?.error ? <div className="inline-error comment-load-error" role="alert"><span>{commentPagesByPost[commentPost.id].error}</span><button type="button" onClick={() => openPostComments(commentPost)}>Retry</button></div> : <p className="no-comments">No comments yet</p>}
-              {(commentsByPost[commentPost.id] || []).length > 0 && commentPagesByPost[commentPost.id]?.error && <div className="inline-error comment-load-error" role="alert"><span>{commentPagesByPost[commentPost.id].error}</span><button type="button" onClick={() => loadOlderComments(commentPost.id)}>Retry</button></div>}
-            </div>
-            {token && <form className="comment-form" onSubmit={(event) => handleAddComment(event, commentPost.id)}>
-              <input autoFocus type="text" value={commentDrafts[commentPost.id] || ""}
-                onChange={(event) => setCommentDrafts((current) => ({ ...current, [commentPost.id]: event.target.value }))}
-                placeholder="Your thoughts..." aria-label="Your thoughts" maxLength={1000} required />
-            </form>}
-          </section>
-        </div>
+      {storyViewer && (
+        <StoryViewerModal
+          storyViewer={storyViewer}
+          stories={stories}
+          getOrderedStories={getOrderedStories}
+          getStoriesForAuthor={getStoriesForAuthor}
+          closeStoryViewer={closeStoryViewer}
+          storyMenuOpen={storyMenuOpen}
+          setStoryMenuOpen={setStoryMenuOpen}
+          isStoryOwned={isStoryOwned}
+          deletingStories={deletingStories}
+          handleDeleteStory={handleDeleteStory}
+          openStoryViewer={openStoryViewer}
+          likingStories={likingStories}
+          handleToggleStoryLike={handleToggleStoryLike}
+          openStoryViewers={openStoryViewers}
+          storyViewersOpen={storyViewersOpen}
+          setStoryViewersOpen={setStoryViewersOpen}
+          storyViewers={storyViewers}
+          storyViewersLoading={storyViewersLoading}
+          storyViewersError={storyViewersError}
+          openPublicProfile={openPublicProfile}
+        />
       )}
 
+      <CommentsDialog
+        commentPost={commentPost}
+        setCommentPost={setCommentPost}
+        commentPagesByPost={commentPagesByPost}
+        loadOlderComments={loadOlderComments}
+        commentsByPost={commentsByPost}
+        openPostComments={openPostComments}
+        token={token}
+        handleAddComment={handleAddComment}
+        commentDrafts={commentDrafts}
+        setCommentDrafts={setCommentDrafts}
+      />
       {followListDialog && <div className="follow-list-backdrop" role="dialog" aria-modal="true" aria-label={followListDialog.listType === "followers" ? "Followers" : "Following"}
         onMouseDown={(event) => { if (event.target === event.currentTarget) setFollowListDialog(null); }}>
         <section className="follow-list-dialog">
           <div className="follow-list-header"><h2>{followListDialog.listType === "followers" ? "Followers" : "Following"}</h2><button type="button" onClick={() => setFollowListDialog(null)} aria-label="Close list">×</button></div>
           <div className="follow-list-content">
             {followListLoading ? <p className="follow-list-empty">Loading…</p> : followListUsers.length ? followListUsers.map((person) => <button key={person.id} type="button" className="follow-list-user" onClick={() => openPublicProfile(person.username)}>
-              <span className="search-result-avatar">{(person.username || "P").charAt(0).toUpperCase()}{person.profilePhotoUrl && <img src={`http://localhost:8080${person.profilePhotoUrl}`} alt="" />}</span>
+              <span className="search-result-avatar">{(person.username || "P").charAt(0).toUpperCase()}{person.profilePhotoUrl && <img src={apiAssetUrl(person.profilePhotoUrl)} alt="" />}</span>
               <span><strong>{person.username}</strong><small>{person.fullName}</small></span>
             </button>) : <p className="follow-list-empty">No {followListDialog.listType} yet.</p>}
           </div>
@@ -4408,7 +4409,7 @@ function App() {
                 <div className="post-image-frame">
                   <img
                     className="post-image"
-                    src={`http://127.0.0.1:8080${selectedProfilePost.imageUrl}`}
+                    src={apiAssetUrl(selectedProfilePost.imageUrl)}
                     alt={selectedProfilePost.content || `Post by ${selectedProfilePost.username}`}
                   />
                 </div>
@@ -4417,7 +4418,7 @@ function App() {
               {selectedProfilePost.videoUrl && (
                 <div className="post-video-frame">
                   <video
-                    src={`http://localhost:8080${selectedProfilePost.videoUrl}`}
+                    src={apiAssetUrl(selectedProfilePost.videoUrl)}
                     controls
                     playsInline
                     preload="metadata"

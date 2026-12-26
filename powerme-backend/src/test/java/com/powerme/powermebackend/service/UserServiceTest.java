@@ -4,6 +4,7 @@ import com.powerme.powermebackend.dto.RegisterRequest;
 import com.powerme.powermebackend.entity.User;
 import com.powerme.powermebackend.exception.ResourceAlreadyExistsException;
 import com.powerme.powermebackend.repository.PostRepository;
+import com.powerme.powermebackend.repository.PowerliftingProfileRepository;
 import com.powerme.powermebackend.repository.UserFollowRepository;
 import com.powerme.powermebackend.repository.UserRepository;
 import com.powerme.powermebackend.security.JwtService;
@@ -43,6 +44,9 @@ class UserServiceTest {
     @Mock
     private UserFollowRepository userFollowRepository;
 
+    @Mock
+    private PowerliftingProfileRepository powerliftingProfileRepository;
+
     private UserService userService;
 
     @BeforeEach
@@ -53,7 +57,8 @@ class UserServiceTest {
                 jwtService,
                 otpDeliveryService,
                 postRepository,
-                userFollowRepository
+                userFollowRepository,
+                powerliftingProfileRepository
         );
     }
 
